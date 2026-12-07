@@ -1,6 +1,6 @@
 # Prism 3D — GLB / GLTF Studio Viewer
 
-A fast, zero-build, browser-based 3D model viewer, mesh inspector, and keyframe poser for **`.glb`** and **`.gltf`** assets powered by **Three.js**.
+A fast, zero-build, browserbased 3D model viewer, mesh inspector, and keyframe poser for **`.glb`** and **`.gltf`** assets powered by **Three.js**.
 
 **[Live Demo → glb-model-viewer-phi.vercel.app](https://glb-model-viewer-phi.vercel.app/)**
 
