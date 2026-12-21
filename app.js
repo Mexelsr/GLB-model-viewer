@@ -36,10 +36,10 @@ const state = {
 };
 
 const BG_PRESETS = {
-  'light-gray':  { color: 0xf8f9fa, label: 'Light',       gridCenter: 0xa2a9b1, gridLine: 0xeaecf0 },
-  'dark-studio': { color: 0x111216, label: 'Dark Studio', gridCenter: 0x3f3f46, gridLine: 0x202126 },
-  'charcoal':    { color: 0x232730, label: 'Charcoal',    gridCenter: 0x525b70, gridLine: 0x323846 },
-  'deep-navy':   { color: 0x0a1428, label: 'Deep Navy',   gridCenter: 0x2b4570, gridLine: 0x152544 },
+  'light-gray':  { color: 0xeef1f5, label: 'Light',    gridCenter: 0x94a3b8, gridLine: 0xdbe2ec, shadowOpacity: 0.16, groundBounce: 0xdbe4f0 },
+  'dark-studio': { color: 0x0b0c0f, label: 'Dark',     gridCenter: 0x3b404d, gridLine: 0x1c1f26, shadowOpacity: 0.36, groundBounce: 0x181b22 },
+  'charcoal':    { color: 0x22262e, label: 'Charcoal', gridCenter: 0x525b70, gridLine: 0x303642, shadowOpacity: 0.34, groundBounce: 0x262b36 },
+  'deep-navy':   { color: 0x0b152a, label: 'Navy',     gridCenter: 0x2b4570, gridLine: 0x162747, shadowOpacity: 0.38, groundBounce: 0x13223d },
 };
 
 const container = document.getElementById('viewport-container');
@@ -139,7 +139,7 @@ transformControls.addEventListener('dragging-changed', (event) => {
   }
 });
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8dee9, 0.55);
+const hemiLight = new THREE.HemisphereLight(0xffffff, BG_PRESETS['light-gray'].groundBounce, 0.55);
 hemiLight.position.set(0, 10, 0);
 scene.add(hemiLight);
 
@@ -162,13 +162,13 @@ rimLight.position.set(-5, 3, -5);
 scene.add(rimLight);
 
 let gridHelper = new THREE.GridHelper(10, 20, BG_PRESETS['light-gray'].gridCenter, BG_PRESETS['light-gray'].gridLine);
-gridHelper.material.opacity = 0.85;
+gridHelper.material.opacity = 0.8;
 gridHelper.material.transparent = true;
 scene.add(gridHelper);
 
 const shadowPlane = new THREE.Mesh(
   new THREE.PlaneGeometry(16, 16),
-  new THREE.ShadowMaterial({ opacity: 0.18 })
+  new THREE.ShadowMaterial({ opacity: BG_PRESETS['light-gray'].shadowOpacity })
 );
 shadowPlane.rotation.x = -Math.PI / 2;
 shadowPlane.receiveShadow = true;
@@ -187,23 +187,23 @@ function createShowcaseModel() {
 
   const slateMetalMat = new THREE.MeshStandardMaterial({
     name: 'Slate_Titanium',
-    color: 0x202122,
-    metalness: 0.82,
+    color: 0x20242c,
+    metalness: 0.84,
     roughness: 0.25,
   });
   const brushedSilverMat = new THREE.MeshStandardMaterial({
     name: 'Brushed_Aluminum',
-    color: 0xc8ccd1,
+    color: 0xcbd5e1,
     metalness: 0.88,
     roughness: 0.2,
   });
-  const wikiBlueMat = new THREE.MeshStandardMaterial({
-    name: 'Progressive_Blue',
-    color: 0x3366cc,
-    emissive: 0x1e3a8a,
+  const accentBlueMat = new THREE.MeshStandardMaterial({
+    name: 'Cobalt_Accent',
+    color: 0x2563eb,
+    emissive: 0x1e40af,
     emissiveIntensity: 0.35,
-    metalness: 0.4,
-    roughness: 0.22,
+    metalness: 0.42,
+    roughness: 0.2,
   });
   const glassCoreMat = new THREE.MeshPhysicalMaterial({
     name: 'Optical_Core',
@@ -221,7 +221,7 @@ function createShowcaseModel() {
   base.receiveShadow = true;
   root.add(base);
 
-  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.02, 24, 64), wikiBlueMat);
+  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.02, 24, 64), accentBlueMat);
   baseRing.rotation.x = Math.PI / 2;
   baseRing.position.y = 0.14;
   root.add(baseRing);
@@ -246,7 +246,7 @@ function createShowcaseModel() {
   coreMesh.castShadow = true;
   gimbalPivot.add(coreMesh);
 
-  const innerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), wikiBlueMat);
+  const innerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), accentBlueMat);
   innerCore.name = 'InnerEnergyCore';
   gimbalPivot.add(innerCore);
 
@@ -507,42 +507,26 @@ function applyMaterialSettingsToModel(group) {
   });
 }
 
-function syncToolbarAndCheckboxes() {
-  const wireCb = document.getElementById('wireframe-checkbox');
-  const wireTab = document.getElementById('tab-wireframe-btn');
-  if (wireCb) wireCb.checked = state.wireframe;
-  if (wireTab) {
-    wireTab.className = state.wireframe
-      ? 'py-1.5 border-b-2 border-[var(--ui-accent)] font-medium text-[var(--ui-text)] transition'
-      : 'py-1.5 border-b-2 border-transparent text-[var(--ui-accent)] hover:text-[var(--ui-accent-hover)] transition';
-  }
+function syncDisplayControls() {
+  const wireSwitch = document.getElementById('wireframe-toggle');
+  const wireChip = document.getElementById('tab-wireframe-btn');
+  if (wireSwitch) wireSwitch.setAttribute('aria-checked', String(state.wireframe));
+  if (wireChip) wireChip.dataset.active = String(state.wireframe);
 
-  const vcCb = document.getElementById('vertex-colors-checkbox');
-  const vcTab = document.getElementById('tab-vertex-colors-btn');
-  if (vcCb) vcCb.checked = state.useVertexColors;
-  if (vcTab) {
-    vcTab.className = state.useVertexColors
-      ? 'py-1.5 border-b-2 border-[var(--ui-accent)] font-medium text-[var(--ui-text)] transition'
-      : 'py-1.5 border-b-2 border-transparent text-[var(--ui-accent)] hover:text-[var(--ui-accent-hover)] transition';
-  }
+  const vcSwitch = document.getElementById('vertex-colors-toggle');
+  const vcChip = document.getElementById('tab-vertex-colors-btn');
+  if (vcSwitch) vcSwitch.setAttribute('aria-checked', String(state.useVertexColors));
+  if (vcChip) vcChip.dataset.active = String(state.useVertexColors);
 
-  const rotCb = document.getElementById('auto-rotate-checkbox');
-  const rotTab = document.getElementById('tab-autorotate-btn');
-  if (rotCb) rotCb.checked = state.autoRotate;
-  if (rotTab) {
-    rotTab.className = state.autoRotate
-      ? 'py-1.5 border-b-2 border-[var(--ui-accent)] font-medium text-[var(--ui-text)] transition'
-      : 'py-1.5 border-b-2 border-transparent text-[var(--ui-accent)] hover:text-[var(--ui-accent-hover)] transition';
-  }
+  const rotSwitch = document.getElementById('auto-rotate-toggle');
+  const rotChip = document.getElementById('tab-autorotate-btn');
+  if (rotSwitch) rotSwitch.setAttribute('aria-checked', String(state.autoRotate));
+  if (rotChip) rotChip.dataset.active = String(state.autoRotate);
 
-  const gridCb = document.getElementById('grid-checkbox');
-  const gridTab = document.getElementById('tab-grid-btn');
-  if (gridCb) gridCb.checked = state.showGrid;
-  if (gridTab) {
-    gridTab.className = state.showGrid
-      ? 'hidden sm:inline-block py-1.5 border-b-2 border-[var(--ui-accent)] font-medium text-[var(--ui-text)] transition'
-      : 'hidden sm:inline-block py-1.5 border-b-2 border-transparent text-[var(--ui-accent)] hover:text-[var(--ui-accent-hover)] transition';
-  }
+  const gridSwitch = document.getElementById('grid-toggle');
+  const gridChip = document.getElementById('tab-grid-btn');
+  if (gridSwitch) gridSwitch.setAttribute('aria-checked', String(state.showGrid));
+  if (gridChip) gridChip.dataset.active = String(state.showGrid);
 }
 
 function renderMaterialsList(model) {
@@ -558,7 +542,7 @@ function renderMaterialsList(model) {
 
   materialsListEl.innerHTML = '';
   if (mats.length === 0) {
-    materialsListEl.innerHTML = `<div class="text-[11px] text-[var(--ui-muted)] py-1">No matching material slots.</div>`;
+    materialsListEl.innerHTML = `<div class="px-1 py-1 text-[11px] text-[var(--ui-muted)]">No matching materials.</div>`;
     return;
   }
 
@@ -568,15 +552,17 @@ function renderMaterialsList(model) {
     const row = document.createElement('button');
     row.type = 'button';
     row.title = 'Click to assign diffuse texture (.png / .jpg)';
-    row.className = 'w-full flex items-center justify-between gap-2 rounded-[2px] border border-[var(--ui-divider)] bg-[var(--ui-subtle)] hover:bg-[var(--ui-hover)] hover:border-[var(--ui-border)] px-2 py-1 text-left transition';
+    row.className = 'action-tile w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition';
     row.innerHTML = `
       <div class="flex items-center gap-2 min-w-0">
-        <span class="h-3 w-3 shrink-0 rounded-[2px] border border-[var(--ui-border)]" style="background-color: ${swatchHex}"></span>
-        <span class="truncate text-[11.5px] text-[var(--ui-text)]">${escapeHtml(mat.name || 'Material')}</span>
+        <span class="h-3.5 w-3.5 shrink-0 rounded border border-[var(--ui-border)] shadow-inner" style="background-color: ${swatchHex}"></span>
+        <span class="truncate text-xs font-medium text-[var(--ui-text)]">${escapeHtml(mat.name || 'Material')}</span>
       </div>
-      <span class="shrink-0 font-mono text-[10px] ${
-        hasMap ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-accent)] hover:underline'
-      }">${hasMap ? 'MAPPED' : '+ TEX'}</span>
+      <span class="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[9.5px] font-medium ${
+        hasMap
+          ? 'bg-[var(--ui-hover)] text-[var(--ui-text)]'
+          : 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]'
+      }">${hasMap ? 'Mapped' : '+ Tex'}</span>
     `;
 
     row.addEventListener('click', () => {
@@ -648,13 +634,13 @@ async function applyTextureFilesToActiveModel(imageFiles) {
     model.hasAnyTexture = true;
     if (detectAnimeShaderMasks(model.group)) {
       state.useVertexColors = false;
-      syncToolbarAndCheckboxes();
+      syncDisplayControls();
     }
     applyMaterialSettingsToModel(model.group);
     renderMaterialsList(model);
     showToast(`Applied textures to ${appliedCount} material slot(s)`, 'success');
   } else {
-    showToast('Click a Material Slot in the Appearance sidebar to assign this texture.', 'info');
+    showToast('Click a material slot in the Inspector to assign this texture directly.', 'info');
   }
 }
 
@@ -720,7 +706,7 @@ function activateModel(modelId) {
   scene.add(targetModel.group);
 
   state.useVertexColors = !(targetModel.hasShaderMasks && targetModel.hasAnyTexture);
-  syncToolbarAndCheckboxes();
+  syncDisplayControls();
   applyMaterialSettingsToModel(targetModel.group);
   renderMaterialsList(targetModel);
 
@@ -738,7 +724,7 @@ function activateModel(modelId) {
   if (headerNameEl) headerNameEl.textContent = targetModel.name;
   if (headerTrisEl) {
     const tris = targetModel.stats.triangles;
-    headerTrisEl.textContent = tris >= 1000 ? `${(tris / 1000).toFixed(1)}k triangles` : `${tris} triangles`;
+    headerTrisEl.textContent = tris >= 1000 ? `${(tris / 1000).toFixed(1)}k tris` : `${tris} tris`;
   }
 
   setupAnimationsForModel(targetModel);
@@ -782,33 +768,46 @@ function renderModelsList() {
     : state.models;
 
   if (visibleModels.length === 0) {
-    modelsListEl.innerHTML = `<div class="py-1 text-xs text-[var(--ui-muted)]">No matching models.</div>`;
+    modelsListEl.innerHTML = `<div class="px-1 py-1 text-xs text-[var(--ui-muted)]">No matching assets.</div>`;
     return;
   }
 
   visibleModels.forEach((model) => {
     const isActive = model.id === state.activeModelId;
     const item = document.createElement('div');
-    item.className = `group flex items-center justify-between gap-1.5 rounded-[2px] px-2 py-1 cursor-pointer transition ${
-      isActive ? 'bg-[var(--ui-subtle)]' : 'hover:bg-[var(--ui-subtle)]'
+    item.className = `group flex items-center justify-between gap-2 rounded-lg px-2 py-2 cursor-pointer border transition ${
+      isActive
+        ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
+        : 'border-transparent hover:bg-[var(--ui-subtle)]'
     }`;
 
     item.innerHTML = `
-      <div class="min-w-0 flex-1">
-        <div class="truncate text-[12.5px] ${
-          isActive ? 'font-bold text-[var(--ui-text)]' : 'text-[var(--ui-accent)] group-hover:text-[var(--ui-accent-hover)] group-hover:underline'
-        }">${escapeHtml(model.name)}</div>
-        <div class="text-[10.5px] text-[var(--ui-muted)] font-mono">
-          ${escapeHtml(model.sizeLabel)}${model.animations.length > 0 ? ` · ${model.animations.length} anim` : ''}
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${
+          isActive
+            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-btn-text)]'
+            : 'border-[var(--ui-divider)] bg-[var(--ui-subtle)] text-[var(--ui-muted)]'
+        }">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          </svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="truncate text-xs font-medium ${isActive ? 'text-[var(--ui-heading)]' : 'text-[var(--ui-text)]'}">${escapeHtml(model.name)}</div>
+          <div class="text-[10px] text-[var(--ui-muted)] font-mono">
+            ${escapeHtml(model.sizeLabel)}${model.animations.length > 0 ? ` · ${model.animations.length} anim` : ''}
+          </div>
         </div>
       </div>
       ${
         !model.isDefault
-          ? `<button type="button" data-delete-id="${model.id}" title="Remove Model"
-              class="delete-model-btn rounded-[2px] px-1.5 py-0.5 text-xs text-[var(--ui-muted)] hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] transition">
-              ×
+          ? `<button type="button" data-delete-id="${model.id}" title="Remove Asset"
+              class="delete-model-btn icon-btn rounded-md p-1 opacity-70 hover:opacity-100 transition">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
             </button>`
-          : `<span class="text-[10px] text-[var(--ui-muted)]">demo</span>`
+          : `<span class="rounded bg-[var(--ui-hover)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ui-muted)]">Demo</span>`
       }
     `;
 
@@ -1261,8 +1260,8 @@ document.querySelectorAll('.anim-speed-btn').forEach((btn) => {
     document.querySelectorAll('.anim-speed-btn').forEach((b) => {
       const active = parseFloat(b.dataset.speed) === speed;
       b.className = active
-        ? 'anim-speed-btn rounded-[2px] bg-[var(--ui-accent)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ui-btn-text)] transition'
-        : 'anim-speed-btn rounded-[2px] px-2 py-0.5 font-mono text-[11px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition';
+        ? 'anim-speed-btn rounded-md bg-[var(--ui-accent)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--ui-btn-text)] transition'
+        : 'anim-speed-btn rounded-md px-2 py-1 font-mono text-[11px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition';
     });
   });
 });
@@ -1506,19 +1505,19 @@ document.querySelectorAll('.camera-preset-btn').forEach((btn) => {
 function toggleAutoRotate() {
   state.autoRotate = !state.autoRotate;
   controls.autoRotate = state.autoRotate;
-  syncToolbarAndCheckboxes();
+  syncDisplayControls();
 }
 
 function toggleWireframe() {
   state.wireframe = !state.wireframe;
-  syncToolbarAndCheckboxes();
+  syncDisplayControls();
   const activeModel = state.models.find((m) => m.id === state.activeModelId);
   if (activeModel) applyMaterialSettingsToModel(activeModel.group);
 }
 
 function toggleVertexColors() {
   state.useVertexColors = !state.useVertexColors;
-  syncToolbarAndCheckboxes();
+  syncDisplayControls();
   const activeModel = state.models.find((m) => m.id === state.activeModelId);
   if (activeModel) {
     applyMaterialSettingsToModel(activeModel.group);
@@ -1528,21 +1527,21 @@ function toggleVertexColors() {
 
 function toggleGrid() {
   state.showGrid = !state.showGrid;
-  syncToolbarAndCheckboxes();
+  syncDisplayControls();
   gridHelper.visible = state.showGrid;
   shadowPlane.visible = state.showGrid;
 }
 
-document.getElementById('auto-rotate-checkbox').addEventListener('change', toggleAutoRotate);
+document.getElementById('auto-rotate-toggle').addEventListener('click', toggleAutoRotate);
 document.getElementById('tab-autorotate-btn').addEventListener('click', toggleAutoRotate);
 
-document.getElementById('wireframe-checkbox').addEventListener('change', toggleWireframe);
+document.getElementById('wireframe-toggle').addEventListener('click', toggleWireframe);
 document.getElementById('tab-wireframe-btn').addEventListener('click', toggleWireframe);
 
-document.getElementById('vertex-colors-checkbox').addEventListener('change', toggleVertexColors);
+document.getElementById('vertex-colors-toggle').addEventListener('click', toggleVertexColors);
 document.getElementById('tab-vertex-colors-btn').addEventListener('click', toggleVertexColors);
 
-document.getElementById('grid-checkbox').addEventListener('change', toggleGrid);
+document.getElementById('grid-toggle').addEventListener('click', toggleGrid);
 document.getElementById('tab-grid-btn').addEventListener('click', toggleGrid);
 
 const rotateSpeedSlider = document.getElementById('rotate-speed-slider');
@@ -1561,25 +1560,22 @@ function applyStudioTheme(key) {
   state.bgPreset = key;
   document.documentElement.dataset.theme = key;
   scene.background = new THREE.Color(preset.color);
+  hemiLight.groundColor.setHex(preset.groundBounce);
   document.getElementById('bg-label').textContent = preset.label;
 
   scene.remove(gridHelper);
   gridHelper.geometry.dispose();
   gridHelper.material.dispose();
   gridHelper = new THREE.GridHelper(10, 20, preset.gridCenter, preset.gridLine);
-  gridHelper.material.opacity = key === 'light-gray' ? 0.85 : 0.65;
+  gridHelper.material.opacity = key === 'light-gray' ? 0.8 : 0.65;
   gridHelper.material.transparent = true;
   gridHelper.visible = state.showGrid;
   scene.add(gridHelper);
 
-  shadowPlane.material.opacity = key === 'light-gray' ? 0.18 : 0.35;
+  shadowPlane.material.opacity = preset.shadowOpacity;
 
   document.querySelectorAll('.bg-preset-btn').forEach((b) => {
-    const active = b.dataset.bg === key;
-    const radio = b.querySelector('.wiki-radio');
-    if (radio) {
-      radio.classList.toggle('is-checked', active);
-    }
+    b.classList.toggle('is-active', b.dataset.bg === key);
   });
 }
 
@@ -1700,17 +1696,17 @@ function setLoading(isLoading, message = 'Loading...') {
 function showToast(message, type = 'info') {
   const styles = {
     success: 'border-[var(--ui-accent)] bg-[var(--ui-bg)] text-[var(--ui-text)]',
-    error:   'border-[#d33] bg-[var(--ui-bg)] text-[var(--ui-text)]',
+    error:   'border-red-500/70 bg-[var(--ui-bg)] text-[var(--ui-text)]',
     info:    'border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-text)]',
   };
   const dotColors = {
     success: 'bg-[var(--ui-accent)]',
-    error:   'bg-[#d33]',
+    error:   'bg-red-500',
     info:    'bg-[var(--ui-muted)]',
   };
 
   const toast = document.createElement('div');
-  toast.className = `pointer-events-auto flex items-start gap-2.5 rounded-[2px] border px-3.5 py-2.5 text-xs font-medium shadow-lg transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+  toast.className = `pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-xl transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
   toast.innerHTML = `
     <span class="mt-1 h-2 w-2 shrink-0 rounded-full ${dotColors[type] || dotColors.info}"></span>
     <span class="leading-relaxed">${escapeHtml(message)}</span>

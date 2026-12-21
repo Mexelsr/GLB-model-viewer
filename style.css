@@ -1,70 +1,86 @@
 :root,
 html[data-theme="light-gray"] {
   --ui-bg: #ffffff;
-  --ui-subtle: #f8f9fa;
-  --ui-hover: #eaecf0;
-  --ui-border: #a2a9b1;
-  --ui-divider: #eaecf0;
-  --ui-text: #202122;
-  --ui-heading: #000000;
-  --ui-muted: #54595d;
-  --ui-accent: #3366cc;
-  --ui-accent-hover: #2a4b8d;
-  --ui-accent-soft: #eaf3ff;
+  --ui-canvas: #eef1f5;
+  --ui-subtle: #f6f8fa;
+  --ui-hover: #ebeff4;
+  --ui-border: #d0d7e2;
+  --ui-divider: #e6ebf1;
+  --ui-text: #1c2026;
+  --ui-heading: #0e1116;
+  --ui-muted: #616976;
+  --ui-accent: #2563eb;
+  --ui-accent-hover: #1d4ed8;
+  --ui-accent-soft: rgba(37, 99, 235, 0.10);
   --ui-btn-text: #ffffff;
-  --ui-radio-bg: #ffffff;
-  --ui-track: #c8ccd1;
+  --ui-track: #d0d7e2;
+  --ui-switch-off: #cbd5e1;
+  --ui-switch-knob: #ffffff;
+  --ui-bar-bg: rgba(255, 255, 255, 0.90);
+  --ui-backdrop: rgba(238, 241, 245, 0.85);
 }
 
 html[data-theme="dark-studio"] {
-  --ui-bg: #09090b;
-  --ui-subtle: #111113;
-  --ui-hover: #1c1c20;
-  --ui-border: #3f3f46;
-  --ui-divider: #27272a;
-  --ui-text: #e4e4e7;
+  --ui-bg: #111216;
+  --ui-canvas: #0b0c0f;
+  --ui-subtle: #181a20;
+  --ui-hover: #22252d;
+  --ui-border: #2e323c;
+  --ui-divider: #20232b;
+  --ui-text: #e6e8ee;
   --ui-heading: #fafafa;
-  --ui-muted: #a1a1aa;
+  --ui-muted: #8e96a6;
   --ui-accent: #60a5fa;
   --ui-accent-hover: #93c5fd;
   --ui-accent-soft: rgba(96, 165, 250, 0.16);
-  --ui-btn-text: #09090b;
-  --ui-radio-bg: #111113;
-  --ui-track: #3f3f46;
+  --ui-btn-text: #0b0c0f;
+  --ui-track: #343946;
+  --ui-switch-off: #2e333f;
+  --ui-switch-knob: #e6e8ee;
+  --ui-bar-bg: rgba(17, 18, 22, 0.90);
+  --ui-backdrop: rgba(11, 12, 15, 0.85);
 }
 
 html[data-theme="charcoal"] {
-  --ui-bg: #1b1e26;
-  --ui-subtle: #232730;
-  --ui-hover: #2d323e;
-  --ui-border: #475063;
-  --ui-divider: #313745;
+  --ui-bg: #1a1d24;
+  --ui-canvas: #22262e;
+  --ui-subtle: #21252e;
+  --ui-hover: #2c313d;
+  --ui-border: #3d4454;
+  --ui-divider: #2a2f3a;
   --ui-text: #e2e8f0;
   --ui-heading: #f8fafc;
-  --ui-muted: #94a3b8;
+  --ui-muted: #93a0b5;
   --ui-accent: #7aa2f7;
   --ui-accent-hover: #a5b4fc;
   --ui-accent-soft: rgba(122, 162, 247, 0.16);
   --ui-btn-text: #0f172a;
-  --ui-radio-bg: #232730;
-  --ui-track: #475063;
+  --ui-track: #424a5c;
+  --ui-switch-off: #3a4152;
+  --ui-switch-knob: #f1f5f9;
+  --ui-bar-bg: rgba(26, 29, 36, 0.92);
+  --ui-backdrop: rgba(26, 29, 36, 0.85);
 }
 
 html[data-theme="deep-navy"] {
   --ui-bg: #070e1c;
+  --ui-canvas: #0b152a;
   --ui-subtle: #0c172e;
-  --ui-hover: #132240;
-  --ui-border: #243b66;
-  --ui-divider: #16274a;
+  --ui-hover: #142442;
+  --ui-border: #233861;
+  --ui-divider: #152545;
   --ui-text: #dbeafe;
   --ui-heading: #f8fafc;
-  --ui-muted: #8ba3c7;
+  --ui-muted: #849cc4;
   --ui-accent: #60a5fa;
   --ui-accent-hover: #93c5fd;
   --ui-accent-soft: rgba(96, 165, 250, 0.18);
   --ui-btn-text: #070e1c;
-  --ui-radio-bg: #0c172e;
-  --ui-track: #1e335c;
+  --ui-track: #21365e;
+  --ui-switch-off: #1b2f54;
+  --ui-switch-knob: #eff6ff;
+  --ui-bar-bg: rgba(7, 14, 28, 0.92);
+  --ui-backdrop: rgba(7, 14, 28, 0.85);
 }
 
 html, body {
@@ -85,6 +101,165 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
+.drop-backdrop {
+  background-color: var(--ui-backdrop);
+}
+
+.floating-bar {
+  background-color: var(--ui-bar-bg);
+}
+
+/* Reusable Theme-Aware Components */
+.icon-btn {
+  color: var(--ui-muted);
+  background-color: transparent;
+}
+
+.icon-btn:hover {
+  color: var(--ui-text);
+  background-color: var(--ui-hover);
+}
+
+.primary-btn {
+  background-color: var(--ui-accent);
+  color: var(--ui-btn-text);
+}
+
+.primary-btn:hover {
+  background-color: var(--ui-accent-hover);
+}
+
+.secondary-btn {
+  background-color: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
+}
+
+.secondary-btn:hover {
+  background-color: var(--ui-hover);
+}
+
+.search-field {
+  background-color: var(--ui-subtle);
+  border: 1px solid var(--ui-divider);
+  color: var(--ui-text);
+}
+
+.search-field::placeholder {
+  color: var(--ui-muted);
+}
+
+.search-field:focus {
+  background-color: var(--ui-bg);
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
+}
+
+.action-tile {
+  background-color: var(--ui-subtle);
+  border: 1px solid var(--ui-divider);
+  color: var(--ui-text);
+}
+
+.action-tile:hover {
+  background-color: var(--ui-hover);
+  border-color: var(--ui-border);
+}
+
+.kbd-tag {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  line-height: 1.2;
+  color: var(--ui-muted);
+  background-color: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+}
+
+/* Viewport Quick-Toggle Chips */
+.vp-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--ui-divider);
+  background-color: var(--ui-subtle);
+  color: var(--ui-muted);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.vp-chip:hover {
+  background-color: var(--ui-hover);
+  color: var(--ui-text);
+}
+
+.vp-chip[data-active="true"] {
+  border-color: var(--ui-accent);
+  background-color: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+/* Studio Theme Swatch Buttons */
+.bg-preset-btn {
+  background-color: var(--ui-subtle);
+  border: 1px solid var(--ui-divider);
+}
+
+.bg-preset-btn:hover {
+  background-color: var(--ui-hover);
+  border-color: var(--ui-border);
+}
+
+.bg-preset-btn.is-active {
+  background-color: var(--ui-accent-soft);
+  border-color: var(--ui-accent);
+}
+
+/* Modern Toggle Switch */
+.ui-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  padding: 2px;
+  background-color: var(--ui-switch-off);
+  transition: background-color 0.16s ease;
+  cursor: pointer;
+}
+
+.ui-switch:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.ui-switch-knob {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: var(--ui-switch-knob);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transform: translateX(0);
+  transition: transform 0.16s ease;
+}
+
+.ui-switch[aria-checked="true"] {
+  background-color: var(--ui-accent);
+}
+
+.ui-switch[aria-checked="true"] .ui-switch-knob {
+  transform: translateX(14px);
+}
+
 @supports (padding-bottom: env(safe-area-inset-bottom)) {
   #animation-bar {
     margin-bottom: env(safe-area-inset-bottom);
@@ -92,93 +267,38 @@ button, input, select, textarea {
 }
 
 .studio-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 .studio-scroll::-webkit-scrollbar-track {
-  background: var(--ui-subtle);
+  background: transparent;
 }
 
 .studio-scroll::-webkit-scrollbar-thumb {
   background: var(--ui-track);
-  border-radius: 2px;
+  border-radius: 9999px;
 }
 
 .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--ui-border);
 }
 
-/* Custom Radio Button */
-.wiki-radio {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  border: 1px solid var(--ui-muted);
-  background-color: var(--ui-radio-bg);
-  flex-shrink: 0;
-  transition: all 0.12s ease;
-}
-
-.bg-preset-btn:hover .wiki-radio {
-  border-color: var(--ui-accent);
-}
-
-.wiki-radio.is-checked {
-  border: 5px solid var(--ui-accent);
-  background-color: var(--ui-radio-bg);
-}
-
-/* Custom Checkbox */
-.wiki-checkbox {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--ui-muted);
-  border-radius: 2px;
-  background-color: var(--ui-radio-bg);
-  cursor: pointer;
-  display: inline-grid;
-  place-content: center;
-  flex-shrink: 0;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-.wiki-checkbox:hover {
-  border-color: var(--ui-accent);
-}
-
-.wiki-checkbox:checked {
-  background-color: var(--ui-accent);
-  border-color: var(--ui-accent);
-}
-
-.wiki-checkbox:checked::before {
-  content: "";
-  width: 9px;
-  height: 5px;
-  border-left: 2px solid var(--ui-btn-text);
-  border-bottom: 2px solid var(--ui-btn-text);
-  transform: rotate(-45deg) translate(1px, -1px);
-}
-
-/* Theme-Aware Slider */
-input[type="range"].wiki-slider {
+/* Range Slider */
+input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
   cursor: pointer;
 }
 
-input[type="range"].wiki-slider::-webkit-slider-runnable-track {
+input[type="range"].studio-slider::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 2px;
+  border-radius: 9999px;
   background: var(--ui-track);
 }
 
-input[type="range"].wiki-slider::-webkit-slider-thumb {
+input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -191,18 +311,18 @@ input[type="range"].wiki-slider::-webkit-slider-thumb {
   transition: transform 0.12s ease, background-color 0.12s ease;
 }
 
-input[type="range"].wiki-slider::-webkit-slider-thumb:hover {
+input[type="range"].studio-slider::-webkit-slider-thumb:hover {
   transform: scale(1.12);
   background: var(--ui-accent-hover);
 }
 
-input[type="range"].wiki-slider::-moz-range-track {
+input[type="range"].studio-slider::-moz-range-track {
   height: 4px;
-  border-radius: 2px;
+  border-radius: 9999px;
   background: var(--ui-track);
 }
 
-input[type="range"].wiki-slider::-moz-range-thumb {
+input[type="range"].studio-slider::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
@@ -238,7 +358,7 @@ input[type="range"].wiki-slider::-moz-range-thumb {
 
 #animation-bar.posing-active {
   border-color: var(--ui-accent);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
 }
 
 #inspector-badge.posing-badge {
