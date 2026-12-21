@@ -14,6 +14,10 @@ app.use(express.static(__dirname, {
   dotfiles: 'ignore',
 }));
 
+app.get('/favicon.ico', (req, res) => {
+  res.type('image/png').sendFile(path.join(__dirname, 'logo.png'));
+});
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
