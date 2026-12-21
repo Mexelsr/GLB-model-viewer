@@ -3,11 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>3D Asset Studio</title>
+  <title>3D Asset Studio — GLB & GLTF Viewer</title>
+  <meta name="description" content="Browser-based 3D model viewer, material inspector, bone poser, and keyframe animator for .glb and .gltf assets." />
+  <meta property="og:title" content="3D Asset Studio — GLB & GLTF Viewer" />
+  <meta property="og:description" content="Inspect, texture, pose, animate, and export .glb and .gltf 3D models directly in your browser." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -15,8 +18,8 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
+            sans: ['"Public Sans"', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
           }
         }
       }
@@ -36,11 +39,18 @@
 </head>
 <body class="app-body font-sans antialiased flex flex-col h-full">
 
+  <!-- Skip Navigation Link (Keyboard Accessibility) -->
+  <a href="#three-canvas" class="skip-link">Skip to 3D viewport</a>
+
+  <!-- Screen Reader Live Announcer -->
+  <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
   <!-- Drag & Drop Overlay -->
-  <div id="drop-overlay" class="drop-backdrop fixed inset-0 z-50 hidden items-center justify-center backdrop-blur-sm transition-opacity duration-200 pointer-events-none">
-    <div class="mx-4 max-w-md w-full rounded-2xl border-2 border-dashed border-[var(--ui-accent)] bg-[var(--ui-bg)] p-8 text-center shadow-2xl">
+  <div id="drop-overlay" aria-hidden="true"
+    class="drop-backdrop fixed inset-0 z-50 hidden items-center justify-center backdrop-blur-sm transition-opacity duration-150 pointer-events-none">
+    <div class="mx-4 max-w-md w-full rounded-xl border-2 border-dashed border-[var(--ui-accent)] bg-[var(--ui-bg)] p-8 text-center shadow-2xl">
       <div class="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]">
-        <svg class="h-6 w-6 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="h-6 w-6 motion-safe:animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
           <polyline points="17 8 12 3 7 8"/>
           <line x1="12" y1="3" x2="12" y2="15"/>
@@ -48,50 +58,81 @@
       </div>
       <h2 class="text-base font-semibold tracking-tight text-[var(--ui-heading)]">Drop 3D model or textures</h2>
       <p class="mt-1.5 text-xs text-[var(--ui-muted)] leading-relaxed">
-        Supports <span class="font-mono text-[var(--ui-text)]">.glb</span>, <span class="font-mono text-[var(--ui-text)]">.gltf</span>, or <span class="font-mono text-[var(--ui-text)]">.png / .jpg</span> textures for the active asset
+        Supports <span class="font-mono text-[var(--ui-text)]">.glb</span>, <span class="font-mono text-[var(--ui-text)]">.gltf</span> (with <span class="font-mono text-[var(--ui-text)]">.bin</span>), or <span class="font-mono text-[var(--ui-text)]">.png / .jpg</span> textures for the active asset.
       </p>
     </div>
   </div>
 
   <!-- Top Utility Bar -->
-  <header class="shrink-0 z-30 h-14 border-b border-[var(--ui-divider)] bg-[var(--ui-bg)] px-3 sm:px-4 flex items-center justify-between gap-3 transition-colors duration-200">
+  <header class="shrink-0 z-30 h-14 border-b border-[var(--ui-divider)] bg-[var(--ui-bg)] px-3 sm:px-4 flex items-center justify-between gap-3 transition-colors duration-150">
     <!-- Left: Panel Toggle + Search Input -->
     <div class="flex items-center gap-2.5 flex-1 min-w-0">
-      <button id="toggle-models-btn" type="button" title="Toggle Scene Panel"
-        class="icon-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition">
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <button id="toggle-models-btn" type="button" title="Toggle scene panel" aria-label="Toggle scene panel" aria-controls="models-panel" aria-expanded="true"
+        class="icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="3"/>
           <line x1="9" y1="3" x2="9" y2="21"/>
         </svg>
       </button>
 
-      <form id="header-search-form" class="hidden sm:flex flex-1 max-w-sm items-center">
+      <form id="header-search-form" role="search" class="hidden sm:flex flex-1 max-w-sm items-center">
+        <label for="header-search-input" class="sr-only">Filter models, materials, or enter a camera view command</label>
         <div class="relative flex-1 flex items-center">
-          <svg class="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[var(--ui-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[var(--ui-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
-          <input id="header-search-input" type="text" placeholder="Filter models, materials, or type view..."
-            class="search-field w-full h-8 rounded-lg pl-8 pr-3 text-xs transition focus:outline-none" />
+          <input id="header-search-input" type="search" autocomplete="off"
+            placeholder="Filter assets, materials, or type front / top / fit"
+            class="search-field w-full h-9 rounded-lg pl-8 pr-8 text-xs transition focus:outline-none" />
+          <button id="clear-search-btn" type="button" aria-label="Clear filter" title="Clear filter"
+            class="hidden icon-btn absolute right-1 h-7 w-7 items-center justify-center rounded-md text-sm leading-none transition">
+            &times;
+          </button>
         </div>
       </form>
     </div>
 
     <!-- Right: Primary Actions -->
-    <div class="flex items-center gap-2 shrink-0">
-      <input id="file-input" type="file" accept=".glb,.gltf,.bin,image/*" multiple class="hidden" />
-      <input id="texture-input" type="file" accept="image/*" class="hidden" />
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <input id="file-input" type="file" accept=".glb,.gltf,.bin,image/*" multiple class="hidden" aria-label="Choose 3D model or texture files" />
+      <input id="texture-input" type="file" accept="image/*" class="hidden" aria-label="Choose diffuse texture image" />
 
-      <button id="header-fit-btn" type="button" title="Reset & Fit Camera (R)"
-        class="secondary-btn hidden md:inline-flex items-center gap-1.5 h-8 rounded-lg px-2.5 text-xs font-medium transition whitespace-nowrap">
-        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <button id="undo-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo last pose or keyframe edit" disabled
+        class="icon-btn hidden md:inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7v6h6"/>
+          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+        </svg>
+      </button>
+
+      <button id="redo-btn" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo last undone edit" disabled
+        class="icon-btn hidden md:inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 7v6h-6"/>
+          <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>
+        </svg>
+      </button>
+
+      <button id="shortcuts-btn" type="button" title="Keyboard shortcuts (?)" aria-label="Open keyboard shortcuts"
+        class="icon-btn hidden sm:inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+      </button>
+
+      <button id="header-fit-btn" type="button" title="Reset and fit camera (R)"
+        class="secondary-btn hidden lg:inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-medium transition whitespace-nowrap shrink-0">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
         </svg>
         <span>Fit</span>
       </button>
 
-      <button id="header-export-btn" type="button" title="Export Animated .GLB (Ctrl+E)"
-        class="secondary-btn hidden sm:inline-flex items-center gap-1.5 h-8 rounded-lg px-2.5 text-xs font-medium transition whitespace-nowrap">
-        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <button id="header-export-btn" type="button" title="Export animated GLB (Ctrl+E)"
+        class="secondary-btn hidden sm:inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-medium transition whitespace-nowrap shrink-0">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
           <polyline points="7 10 12 15 17 10"/>
           <line x1="12" y1="15" x2="12" y2="3"/>
@@ -100,16 +141,16 @@
       </button>
 
       <button id="upload-btn" type="button"
-        class="primary-btn inline-flex items-center gap-1.5 h-8 rounded-lg px-3 text-xs font-medium shadow-sm transition whitespace-nowrap">
-        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        class="primary-btn inline-flex items-center gap-1.5 h-9 rounded-lg px-3.5 text-xs font-semibold shadow-sm transition whitespace-nowrap shrink-0">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
         <span>Upload GLB</span>
       </button>
 
-      <button id="toggle-studio-btn" type="button" title="Toggle Inspector Panel"
-        class="icon-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition">
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <button id="toggle-studio-btn" type="button" title="Toggle inspector panel" aria-label="Toggle inspector panel" aria-controls="studio-panel" aria-expanded="true"
+        class="icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="3"/>
           <line x1="15" y1="3" x2="15" y2="21"/>
         </svg>
@@ -118,144 +159,198 @@
   </header>
 
   <!-- Three-Column Studio Workspace -->
-  <div class="relative flex-1 flex min-h-0 overflow-hidden bg-[var(--ui-canvas)] transition-colors duration-200">
+  <div class="relative flex-1 flex min-h-0 overflow-hidden bg-[var(--ui-canvas)] transition-colors duration-150">
+
+    <!-- Mobile Scrim Backdrop (closes open overlay drawer on tap) -->
+    <div id="drawer-backdrop" class="hidden md:hidden fixed inset-0 top-14 z-10 bg-black/35 backdrop-blur-[1px]" aria-hidden="true"></div>
 
     <!-- Left Panel: Scene Assets, Camera & Actions -->
-    <aside id="models-panel"
-      class="fixed md:static inset-y-14 left-0 z-20 w-64 shrink-0 border-r border-[var(--ui-divider)] bg-[var(--ui-bg)] flex flex-col overflow-hidden shadow-xl md:shadow-none transition-colors duration-200">
+    <aside id="models-panel" aria-label="Scene panel"
+      class="fixed md:static inset-y-14 left-0 z-20 w-64 max-w-[82vw] shrink-0 border-r border-[var(--ui-divider)] bg-[var(--ui-bg)] flex flex-col overflow-hidden shadow-xl md:shadow-none transition-colors duration-150">
       <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--ui-divider)]">
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-semibold tracking-tight text-[var(--ui-heading)]">Scene</span>
-          <span id="model-count-badge" class="rounded-full bg-[var(--ui-hover)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ui-muted)]">1</span>
+        <div class="flex items-baseline gap-2">
+          <h2 class="text-xs font-semibold tracking-tight text-[var(--ui-heading)]">Scene</h2>
+          <span class="text-[11px] text-[var(--ui-muted)] font-mono tabular-nums" id="model-count-badge">1</span>
         </div>
-        <button id="close-models-btn" type="button" title="Collapse Panel"
-          class="icon-btn flex h-6 w-6 items-center justify-center rounded-md transition">
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button id="close-models-btn" type="button" title="Collapse scene panel" aria-label="Collapse scene panel"
+          class="icon-btn flex h-7 w-7 items-center justify-center rounded-md transition">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"/>
           </svg>
         </button>
       </div>
 
-      <div class="studio-scroll flex-1 overflow-y-auto p-3 space-y-5">
+      <div class="studio-scroll flex-1 overflow-y-auto p-3.5 space-y-5">
         <!-- Loaded Assets -->
-        <section class="space-y-2">
+        <section class="space-y-2" aria-labelledby="scene-assets-heading">
           <div class="flex items-center justify-between px-1">
-            <span class="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-muted)]">Assets</span>
-            <button id="panel-upload-btn" type="button" class="text-[11px] font-medium text-[var(--ui-accent)] hover:text-[var(--ui-accent-hover)] transition">
-              + Add
+            <h3 id="scene-assets-heading" class="text-[11px] font-semibold tracking-tight text-[var(--ui-muted)]">Assets</h3>
+            <button id="panel-upload-btn" type="button" class="text-[11px] font-medium text-[var(--ui-accent)] hover:text-[var(--ui-accent-hover)] transition rounded px-1 py-0.5 whitespace-nowrap">
+              + Add file
             </button>
           </div>
-          <div id="models-list" class="space-y-1">
+          <div id="models-list" role="listbox" aria-label="Loaded 3D assets" class="space-y-1">
           </div>
         </section>
 
         <!-- Camera Presets -->
-        <section class="space-y-2 pt-4 border-t border-[var(--ui-divider)]">
-          <div class="px-1 text-[11px] font-medium uppercase tracking-wider text-[var(--ui-muted)]">Camera</div>
+        <section class="space-y-2 pt-4 border-t border-[var(--ui-divider)]" aria-labelledby="scene-camera-heading">
+          <h3 id="scene-camera-heading" class="px-1 text-[11px] font-semibold tracking-tight text-[var(--ui-muted)]">Camera views</h3>
           <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" data-view="fit" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition">
+            <button type="button" data-view="fit" aria-pressed="false" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
               <span>Fit</span><kbd class="kbd-tag">R</kbd>
             </button>
-            <button type="button" data-view="front" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition">
+            <button type="button" data-view="front" aria-pressed="false" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
               <span>Front</span><kbd class="kbd-tag">1</kbd>
             </button>
-            <button type="button" data-view="right" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition">
+            <button type="button" data-view="right" aria-pressed="false" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
               <span>Right</span><kbd class="kbd-tag">2</kbd>
             </button>
-            <button type="button" data-view="top" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition">
+            <button type="button" data-view="top" aria-pressed="false" class="camera-preset-btn action-tile flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
               <span>Top</span><kbd class="kbd-tag">3</kbd>
             </button>
-            <button type="button" data-view="iso" class="camera-preset-btn action-tile col-span-2 flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition">
+            <button type="button" data-view="iso" aria-pressed="true" class="camera-preset-btn action-tile col-span-2 flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
               <span>Isometric 3/4</span><kbd class="kbd-tag">4</kbd>
             </button>
           </div>
         </section>
 
         <!-- Posing & Keyframes -->
-        <section class="space-y-2 pt-4 border-t border-[var(--ui-divider)]">
-          <div class="px-1 text-[11px] font-medium uppercase tracking-wider text-[var(--ui-muted)]">Animation</div>
-          <div class="space-y-1">
-            <button id="sidebar-keyframe-btn" type="button" class="action-tile w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition">
+        <section class="space-y-2 pt-4 border-t border-[var(--ui-divider)]" aria-labelledby="scene-animation-heading">
+          <h3 id="scene-animation-heading" class="px-1 text-[11px] font-semibold tracking-tight text-[var(--ui-muted)]">Animation actions</h3>
+          <div class="space-y-1.5">
+            <button id="sidebar-keyframe-btn" type="button" class="action-tile w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
               <span>Record keyframe</span>
               <kbd class="kbd-tag">K</kbd>
             </button>
-            <button id="sidebar-reset-pose-btn" type="button" class="action-tile w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition">
-              <span>Reset pose</span>
+            <button id="sidebar-reset-pose-btn" type="button" class="action-tile w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
+              <span>Reset selected pose</span>
               <kbd class="kbd-tag">Alt+R</kbd>
             </button>
-            <button id="sidebar-export-btn" type="button" class="action-tile w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition">
+            <button id="sidebar-export-btn" type="button" class="action-tile w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition whitespace-nowrap">
               <span>Export GLB</span>
               <kbd class="kbd-tag">Ctrl+E</kbd>
             </button>
           </div>
-          <p class="px-1 pt-1 text-[11px] text-[var(--ui-muted)] leading-relaxed">
-            Click any mesh or bone in the viewport to pose with <kbd class="kbd-tag">W</kbd> <kbd class="kbd-tag">E</kbd> <kbd class="kbd-tag">S</kbd>.
+          <p class="px-1 pt-1 text-[11.5px] text-[var(--ui-muted)] leading-relaxed">
+            Click any mesh or bone in the viewport to show posing controls, or press <button id="inline-shortcuts-btn" type="button" class="text-[var(--ui-accent)] hover:underline font-medium">?</button> for all shortcuts.
           </p>
         </section>
       </div>
     </aside>
 
     <!-- Center Main Stage -->
-    <main class="flex-1 flex flex-col min-w-0 min-h-0">
+    <main id="main-viewport" class="flex-1 flex flex-col min-w-0 min-h-0">
       <!-- Viewport Toolbar Strip -->
-      <div class="shrink-0 px-3 sm:px-4 h-12 bg-[var(--ui-bg)] border-b border-[var(--ui-divider)] flex items-center justify-between gap-3 transition-colors duration-200">
+      <div class="shrink-0 px-3 sm:px-4 h-12 bg-[var(--ui-bg)] border-b border-[var(--ui-divider)] flex items-center justify-between gap-3 transition-colors duration-150">
         <div class="flex items-center gap-2 min-w-0">
-          <button id="restore-models-btn" type="button" title="Show Scene Panel"
-            class="hidden secondary-btn h-7 rounded-md px-2 text-[11px] font-medium shrink-0">
+          <button id="restore-models-btn" type="button" title="Show scene panel"
+            class="hidden secondary-btn h-8 rounded-md px-2.5 text-xs font-medium shrink-0 whitespace-nowrap">
             Scene
           </button>
           <h1 id="header-active-name" class="truncate text-sm font-semibold tracking-tight text-[var(--ui-heading)]">
             Studio Showcase Core
           </h1>
-          <button id="header-stats-pill" type="button" title="Open Inspector"
-            class="hidden sm:inline-flex shrink-0 items-center rounded-full bg-[var(--ui-hover)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition">
+          <span aria-hidden="true" class="hidden sm:inline text-[var(--ui-muted)]">&middot;</span>
+          <button id="header-stats-pill" type="button" title="View model details in inspector"
+            class="hidden sm:inline-flex shrink-0 items-center font-mono tabular-nums text-[11.5px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition whitespace-nowrap rounded px-1 py-0.5">
             <span id="header-tris-badge">0 tris</span>
           </button>
         </div>
 
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="tab-wireframe-btn" type="button" data-active="false" class="vp-chip">Wire</button>
-          <button id="tab-vertex-colors-btn" type="button" data-active="true" class="vp-chip">Vertex Color</button>
-          <button id="tab-autorotate-btn" type="button" data-active="true" class="vp-chip hidden lg:inline-flex">Turntable</button>
-          <button id="tab-grid-btn" type="button" data-active="true" class="vp-chip hidden lg:inline-flex">Grid</button>
+        <div class="flex items-center gap-1.5 shrink-0" role="toolbar" aria-label="Viewport display options">
+          <button id="tab-wireframe-btn" type="button" data-active="false" aria-pressed="false" class="vp-chip">Wireframe</button>
+          <button id="tab-vertex-colors-btn" type="button" data-active="true" aria-pressed="true" class="vp-chip">Vertex color</button>
+          <button id="tab-autorotate-btn" type="button" data-active="true" aria-pressed="true" class="vp-chip hidden lg:inline-flex">Turntable</button>
+          <button id="tab-grid-btn" type="button" data-active="true" aria-pressed="true" class="vp-chip hidden lg:inline-flex">Grid</button>
+          <span aria-hidden="true" class="hidden sm:inline mx-1 h-4 w-px bg-[var(--ui-divider)]"></span>
           <span id="inspector-badge"
-            class="ml-1 rounded-md border border-[var(--ui-divider)] bg-[var(--ui-subtle)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ui-muted)] max-w-[140px] truncate">
-            READY
+            class="hidden sm:inline-block font-mono text-[11px] font-medium text-[var(--ui-muted)] max-w-[160px] truncate">
+            Ready
           </span>
         </div>
       </div>
 
       <!-- 3D Canvas Container -->
-      <div id="viewport-container" class="relative flex-1 w-full min-h-0 overflow-hidden bg-[var(--ui-canvas)] transition-colors duration-200">
-        <canvas id="three-canvas" class="block w-full h-full outline-none"></canvas>
+      <div id="viewport-container" class="relative flex-1 w-full min-h-0 overflow-hidden bg-[var(--ui-canvas)] transition-colors duration-150">
+        <canvas id="three-canvas" tabindex="0" role="img"
+          aria-label="Interactive 3D viewport showing Studio Showcase Core. Drag to orbit, scroll to zoom, click any part to pose."
+          class="block w-full h-full outline-none"></canvas>
+
+        <!-- WebGL Context Loss / Fallback Notice -->
+        <div id="webgl-fallback" role="alert"
+          class="hidden absolute inset-0 z-30 flex items-center justify-center bg-[var(--ui-canvas)] p-6">
+          <div class="max-w-sm rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg)] p-6 text-center shadow-lg space-y-2">
+            <h2 class="text-sm font-semibold text-[var(--ui-heading)]">3D viewport paused</h2>
+            <p id="webgl-fallback-msg" class="text-xs text-[var(--ui-muted)] leading-relaxed">
+              The graphics context was interrupted. Restore the page or check that WebGL is enabled in your browser.
+            </p>
+            <button id="webgl-reload-btn" type="button" class="primary-btn mt-2 inline-flex h-9 items-center justify-center rounded-lg px-4 text-xs font-semibold">
+              Reload viewport
+            </button>
+          </div>
+        </div>
+
+        <!-- Contextual Posing Toolbar (shown only when a mesh or bone is selected) -->
+        <div id="posing-toolbar" role="toolbar" aria-label="Transform posing controls"
+          class="floating-bar hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1.5rem)] rounded-xl border border-[var(--ui-border)] px-2 py-1.5 backdrop-blur-md shadow-lg">
+          <div class="flex items-center gap-1 overflow-x-auto studio-scroll">
+            <span id="posing-target-label" class="px-2 text-[11px] font-semibold text-[var(--ui-heading)] whitespace-nowrap max-w-[120px] truncate">Part</span>
+            <span aria-hidden="true" class="h-4 w-px bg-[var(--ui-divider)] shrink-0"></span>
+            <button type="button" data-gizmo-mode="translate" aria-pressed="false" title="Move (W)"
+              class="pose-mode-btn vp-seg-btn">Move <kbd class="kbd-inline hidden sm:inline">W</kbd></button>
+            <button type="button" data-gizmo-mode="rotate" aria-pressed="true" title="Rotate (E)"
+              class="pose-mode-btn vp-seg-btn">Rotate <kbd class="kbd-inline hidden sm:inline">E</kbd></button>
+            <button type="button" data-gizmo-mode="scale" aria-pressed="false" title="Scale (S)"
+              class="pose-mode-btn vp-seg-btn">Scale <kbd class="kbd-inline hidden sm:inline">S</kbd></button>
+            <span aria-hidden="true" class="h-4 w-px bg-[var(--ui-divider)] shrink-0"></span>
+            <button id="pose-space-btn" type="button" title="Toggle coordinate space (X)"
+              class="vp-seg-btn">Local</button>
+            <button id="pose-keyframe-btn" type="button" title="Record keyframe (K)"
+              class="vp-seg-btn text-[var(--ui-accent)] font-semibold">Save key</button>
+            <button id="pose-reset-btn" type="button" title="Reset selected pose (Alt+R)"
+              class="vp-seg-btn">Reset</button>
+            <button id="pose-done-btn" type="button" title="Deselect (Esc)" aria-label="Finish posing"
+              class="icon-btn ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sm leading-none transition">
+              &times;
+            </button>
+          </div>
+        </div>
+
+        <!-- Subtle Viewport Hint (dismissible, non-obtrusive) -->
+        <p id="viewport-hint" class="hidden md:block pointer-events-none select-none absolute bottom-3 left-3 z-10 text-[11px] text-[var(--ui-muted)]">
+          Drag to orbit &middot; Scroll to zoom &middot; Click part to pose
+        </p>
 
         <!-- Floating Timeline Dock -->
         <div id="animation-bar"
-          class="floating-bar absolute bottom-4 left-1/2 -translate-x-1/2 z-20 hidden w-[calc(100%-2rem)] max-w-2xl rounded-xl border border-[var(--ui-border)] px-3 py-2.5 backdrop-blur-md shadow-xl transition-all duration-200">
+          class="floating-bar absolute bottom-4 left-1/2 -translate-x-1/2 z-20 hidden w-[calc(100%-2rem)] max-w-2xl rounded-xl border border-[var(--ui-border)] px-3 py-2.5 backdrop-blur-md shadow-xl transition-all duration-150">
           <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
-            <button id="anim-play-btn" type="button" title="Play / Pause (Space)"
-              class="primary-btn order-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm transition">
-              <svg id="icon-pause" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+            <button id="anim-play-btn" type="button" title="Play or pause animation (Space)" aria-label="Pause animation"
+              class="primary-btn order-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg shadow-sm transition">
+              <svg id="icon-pause" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
               </svg>
-              <svg id="icon-play" class="h-3.5 w-3.5 hidden ml-0.5" viewBox="0 0 24 24" fill="currentColor">
+              <svg id="icon-play" class="h-3.5 w-3.5 hidden ml-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <polygon points="5 3 19 12 5 21 5 3"/>
               </svg>
             </button>
 
-            <select id="anim-clip-select" aria-label="Animation Clip"
-              class="order-2 flex-1 sm:flex-initial min-w-0 sm:max-w-[170px] truncate rounded-lg border border-[var(--ui-border)] bg-[var(--ui-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] focus:border-[var(--ui-accent)] focus:outline-none">
+            <label for="anim-clip-select" class="sr-only">Animation clip</label>
+            <select id="anim-clip-select"
+              class="order-2 flex-1 sm:flex-initial min-w-0 sm:max-w-[170px] h-9 truncate rounded-lg border border-[var(--ui-border)] bg-[var(--ui-subtle)] px-2.5 text-xs font-medium text-[var(--ui-text)] focus:border-[var(--ui-accent)] focus:outline-none">
             </select>
 
             <div class="order-4 sm:order-3 flex basis-full sm:basis-auto flex-1 items-center gap-2.5 min-w-0 sm:min-w-[160px]">
+              <label for="anim-scrubber" class="sr-only">Animation timeline position</label>
               <input id="anim-scrubber" type="range" min="0" max="1" step="0.001" value="0" class="studio-slider flex-1" />
-              <span id="anim-timecode" class="shrink-0 font-mono text-[11px] text-[var(--ui-muted)]">0.0s / 0.0s</span>
+              <span id="anim-timecode" class="shrink-0 font-mono tabular-nums text-[11px] text-[var(--ui-muted)]">0.0s / 0.0s</span>
             </div>
 
-            <div class="order-3 sm:order-4 flex items-center rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] p-0.5 shrink-0">
-              <button type="button" data-speed="0.5" class="anim-speed-btn rounded-md px-2 py-1 font-mono text-[11px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition">0.5x</button>
-              <button type="button" data-speed="1" class="anim-speed-btn rounded-md bg-[var(--ui-accent)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--ui-btn-text)] transition">1x</button>
-              <button type="button" data-speed="2" class="anim-speed-btn rounded-md px-2 py-1 font-mono text-[11px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition">2x</button>
+            <div class="order-3 sm:order-4 flex items-center rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] p-0.5 shrink-0" role="group" aria-label="Playback speed">
+              <button type="button" data-speed="0.5" aria-pressed="false" class="anim-speed-btn rounded-md px-2 py-1 font-mono tabular-nums text-[11px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition">0.5x</button>
+              <button type="button" data-speed="1" aria-pressed="true" class="anim-speed-btn rounded-md bg-[var(--ui-accent)] px-2 py-1 font-mono tabular-nums text-[11px] font-semibold text-[var(--ui-btn-text)] transition">1x</button>
+              <button type="button" data-speed="2" aria-pressed="false" class="anim-speed-btn rounded-md px-2 py-1 font-mono tabular-nums text-[11px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition">2x</button>
             </div>
           </div>
         </div>
@@ -263,162 +358,203 @@
     </main>
 
     <!-- Right Panel: Inspector & Studio Theme -->
-    <aside id="studio-panel"
-      class="fixed md:static inset-y-14 right-0 z-20 w-72 shrink-0 border-l border-[var(--ui-divider)] bg-[var(--ui-bg)] flex flex-col overflow-hidden shadow-xl md:shadow-none transition-colors duration-200">
+    <aside id="studio-panel" aria-label="Inspector panel"
+      class="fixed md:static inset-y-14 right-0 z-20 w-72 max-w-[85vw] shrink-0 border-l border-[var(--ui-divider)] bg-[var(--ui-bg)] flex flex-col overflow-hidden shadow-xl md:shadow-none transition-colors duration-150">
       <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--ui-divider)]">
-        <span class="text-xs font-semibold tracking-tight text-[var(--ui-heading)]">Inspector</span>
-        <button id="close-studio-btn" type="button" title="Collapse Panel"
-          class="icon-btn flex h-6 w-6 items-center justify-center rounded-md transition">
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <h2 class="text-xs font-semibold tracking-tight text-[var(--ui-heading)]">Inspector</h2>
+        <button id="close-studio-btn" type="button" title="Collapse inspector panel" aria-label="Collapse inspector panel"
+          class="icon-btn flex h-7 w-7 items-center justify-center rounded-md transition">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"/>
           </svg>
         </button>
       </div>
 
-      <div class="studio-scroll flex-1 overflow-y-auto p-3.5 space-y-5">
+      <div class="studio-scroll flex-1 overflow-y-auto p-4 space-y-5">
 
         <!-- Studio Theme Swatches -->
-        <section class="space-y-2.5">
+        <section class="space-y-2.5" aria-labelledby="inspector-theme-heading">
           <div class="flex items-center justify-between px-0.5">
-            <span class="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-muted)]">Studio Theme</span>
+            <h3 id="inspector-theme-heading" class="text-[11px] font-semibold tracking-tight text-[var(--ui-muted)]">Studio theme</h3>
             <span id="bg-label" class="text-[11px] font-medium text-[var(--ui-text)]">Light</span>
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-bg="light-gray" class="bg-preset-btn is-active flex items-center gap-2 rounded-lg p-2 text-left transition">
-              <span class="h-5 w-5 shrink-0 rounded-md border border-slate-300 shadow-inner" style="background: linear-gradient(135deg, #ffffff 50%, #2563eb 50%)"></span>
+          <div class="grid grid-cols-2 gap-2" role="group" aria-label="Studio background themes">
+            <button type="button" data-bg="light-gray" aria-pressed="true" class="bg-preset-btn is-active flex items-center gap-2 rounded-lg p-2.5 text-left transition">
+              <span class="h-5 w-5 shrink-0 rounded-md border border-slate-300 shadow-inner" aria-hidden="true" style="background: linear-gradient(135deg, #ffffff 50%, #2563eb 50%)"></span>
               <span class="text-xs font-medium text-[var(--ui-text)]">Light</span>
             </button>
-            <button type="button" data-bg="dark-studio" class="bg-preset-btn flex items-center gap-2 rounded-lg p-2 text-left transition">
-              <span class="h-5 w-5 shrink-0 rounded-md border border-zinc-600 shadow-inner" style="background: linear-gradient(135deg, #111216 50%, #60a5fa 50%)"></span>
+            <button type="button" data-bg="dark-studio" aria-pressed="false" class="bg-preset-btn flex items-center gap-2 rounded-lg p-2.5 text-left transition">
+              <span class="h-5 w-5 shrink-0 rounded-md border border-zinc-600 shadow-inner" aria-hidden="true" style="background: linear-gradient(135deg, #111216 50%, #60a5fa 50%)"></span>
               <span class="text-xs font-medium text-[var(--ui-text)]">Dark</span>
             </button>
-            <button type="button" data-bg="charcoal" class="bg-preset-btn flex items-center gap-2 rounded-lg p-2 text-left transition">
-              <span class="h-5 w-5 shrink-0 rounded-md border border-slate-600 shadow-inner" style="background: linear-gradient(135deg, #21252d 50%, #7aa2f7 50%)"></span>
+            <button type="button" data-bg="charcoal" aria-pressed="false" class="bg-preset-btn flex items-center gap-2 rounded-lg p-2.5 text-left transition">
+              <span class="h-5 w-5 shrink-0 rounded-md border border-slate-600 shadow-inner" aria-hidden="true" style="background: linear-gradient(135deg, #21252d 50%, #7aa2f7 50%)"></span>
               <span class="text-xs font-medium text-[var(--ui-text)]">Charcoal</span>
             </button>
-            <button type="button" data-bg="deep-navy" class="bg-preset-btn flex items-center gap-2 rounded-lg p-2 text-left transition">
-              <span class="h-5 w-5 shrink-0 rounded-md border border-blue-800 shadow-inner" style="background: linear-gradient(135deg, #0a1428 50%, #60a5fa 50%)"></span>
+            <button type="button" data-bg="deep-navy" aria-pressed="false" class="bg-preset-btn flex items-center gap-2 rounded-lg p-2.5 text-left transition">
+              <span class="h-5 w-5 shrink-0 rounded-md border border-blue-800 shadow-inner" aria-hidden="true" style="background: linear-gradient(135deg, #0a1428 50%, #60a5fa 50%)"></span>
               <span class="text-xs font-medium text-[var(--ui-text)]">Navy</span>
             </button>
           </div>
         </section>
 
         <!-- Display & Lighting Controls -->
-        <section class="space-y-3 pt-4 border-t border-[var(--ui-divider)]">
-          <div class="px-0.5 text-[11px] font-medium uppercase tracking-wider text-[var(--ui-muted)]">Display</div>
+        <section class="space-y-3.5 pt-4 border-t border-[var(--ui-divider)]" aria-labelledby="inspector-display-heading">
+          <h3 id="inspector-display-heading" class="px-0.5 text-[11px] font-semibold tracking-tight text-[var(--ui-muted)]">Display</h3>
 
-          <div class="rounded-xl border border-[var(--ui-divider)] bg-[var(--ui-subtle)] p-2.5 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-medium text-[var(--ui-text)]">Auto-Rotate</span>
-              <button id="auto-rotate-toggle" type="button" role="switch" aria-checked="true" class="ui-switch">
+          <div class="space-y-2.5 px-0.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-[var(--ui-text)]">Auto-rotate</span>
+              <button id="auto-rotate-toggle" type="button" role="switch" aria-checked="true" aria-label="Toggle turntable auto-rotate" class="ui-switch">
                 <span class="ui-switch-knob"></span>
               </button>
             </div>
-            <div class="flex items-center gap-2.5 pt-0.5">
-              <span class="text-[11px] text-[var(--ui-muted)]">Speed</span>
-              <input id="rotate-speed-slider" type="range" min="0.5" max="6" step="0.5" value="1.5" class="studio-slider flex-1" />
-              <span id="rotate-speed-val" class="w-8 text-right font-mono text-[11px] text-[var(--ui-text)]">1.5x</span>
+            <div class="flex items-center gap-2.5">
+              <label for="rotate-speed-slider" class="text-[11px] text-[var(--ui-muted)] shrink-0">Speed</label>
+              <input id="rotate-speed-slider" type="range" min="0.5" max="6" step="0.5" value="1.5" class="studio-slider flex-1" title="Double-click to reset to 1.5x" />
+              <span id="rotate-speed-val" class="w-9 text-right font-mono tabular-nums text-[11px] text-[var(--ui-text)]">1.5x</span>
             </div>
           </div>
 
-          <div class="flex items-center justify-between px-1">
+          <div class="flex items-center justify-between gap-2 px-0.5">
             <div>
               <div class="text-xs font-medium text-[var(--ui-text)]">Wireframe</div>
-              <div class="text-[11px] text-[var(--ui-muted)]">Show triangle mesh</div>
+              <div class="text-[11px] text-[var(--ui-muted)]">Show triangle mesh overlay</div>
             </div>
-            <button id="wireframe-toggle" type="button" role="switch" aria-checked="false" class="ui-switch">
+            <button id="wireframe-toggle" type="button" role="switch" aria-checked="false" aria-label="Toggle wireframe overlay" class="ui-switch">
               <span class="ui-switch-knob"></span>
             </button>
           </div>
 
-          <div class="flex items-center justify-between px-1">
+          <div class="flex items-center justify-between gap-2 px-0.5">
             <div>
-              <div class="text-xs font-medium text-[var(--ui-text)]">Vertex Colors</div>
-              <div class="text-[11px] text-[var(--ui-muted)]">COLOR_0 attribute</div>
+              <div class="text-xs font-medium text-[var(--ui-text)]">Vertex colors</div>
+              <div class="text-[11px] text-[var(--ui-muted)]">COLOR_0 mesh attribute</div>
             </div>
-            <button id="vertex-colors-toggle" type="button" role="switch" aria-checked="true" class="ui-switch">
+            <button id="vertex-colors-toggle" type="button" role="switch" aria-checked="true" aria-label="Toggle vertex colors" class="ui-switch">
               <span class="ui-switch-knob"></span>
             </button>
           </div>
 
-          <div class="flex items-center justify-between px-1">
+          <div class="flex items-center justify-between gap-2 px-0.5">
             <div>
-              <div class="text-xs font-medium text-[var(--ui-text)]">Floor &amp; Grid</div>
+              <div class="text-xs font-medium text-[var(--ui-text)]">Floor and grid</div>
               <div class="text-[11px] text-[var(--ui-muted)]">Reference shadow plane</div>
             </div>
-            <button id="grid-toggle" type="button" role="switch" aria-checked="true" class="ui-switch">
+            <button id="grid-toggle" type="button" role="switch" aria-checked="true" aria-label="Toggle floor and grid" class="ui-switch">
               <span class="ui-switch-knob"></span>
             </button>
           </div>
 
-          <div class="rounded-xl border border-[var(--ui-divider)] bg-[var(--ui-subtle)] p-2.5 space-y-1.5">
+          <div class="space-y-1.5 px-0.5 pt-1">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-medium text-[var(--ui-text)]">Exposure</span>
-              <span id="exposure-val" class="font-mono text-[11px] text-[var(--ui-muted)]">1.10 EV</span>
+              <label for="exposure-slider" class="text-xs font-medium text-[var(--ui-text)]">Exposure</label>
+              <div class="flex items-center gap-2">
+                <span id="exposure-val" class="font-mono tabular-nums text-[11px] text-[var(--ui-muted)]">1.10 EV</span>
+                <button id="reset-exposure-btn" type="button" class="text-[10.5px] font-medium text-[var(--ui-accent)] hover:underline rounded px-0.5">Reset</button>
+              </div>
             </div>
-            <input id="exposure-slider" type="range" min="0.2" max="2.5" step="0.05" value="1.1" class="studio-slider w-full" />
+            <input id="exposure-slider" type="range" min="0.2" max="2.5" step="0.05" value="1.1" class="studio-slider w-full" title="Double-click to reset to 1.10 EV" />
           </div>
         </section>
 
         <!-- Material Slots -->
-        <section class="space-y-2 pt-4 border-t border-[var(--ui-divider)]">
-          <div class="flex items-center justify-between px-0.5">
-            <span class="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-muted)]">Materials</span>
-            <span id="texture-status-badge" class="rounded-full bg-[var(--ui-hover)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ui-muted)]">0/0 TEX</span>
+        <section class="space-y-2 pt-4 border-t border-[var(--ui-divider)]" aria-labelledby="inspector-materials-heading">
+          <div class="flex items-baseline justify-between px-0.5">
+            <h3 id="inspector-materials-heading" class="text-[11px] font-semibold tracking-tight text-[var(--ui-muted)]">Materials</h3>
+            <span id="texture-status-badge" class="font-mono tabular-nums text-[11px] text-[var(--ui-muted)]">0/0 textures</span>
           </div>
-          <p class="px-0.5 text-[11px] text-[var(--ui-muted)] leading-snug">
-            Click a slot to map a diffuse image (<span class="font-mono">.png</span>/<span class="font-mono">.jpg</span>), or drop textures directly onto the viewport.
+          <p class="px-0.5 text-[11.5px] text-[var(--ui-muted)] leading-snug">
+            Select a slot to apply a diffuse image, or drop PNG/JPG files onto the viewport.
           </p>
-          <div id="materials-list" class="space-y-1.5 max-h-40 overflow-y-auto studio-scroll pr-0.5">
+          <div id="materials-list" class="space-y-1.5 max-h-44 overflow-y-auto studio-scroll pr-0.5">
           </div>
         </section>
 
-        <!-- Geometry Telemetry -->
-        <section class="space-y-2.5 pt-4 border-t border-[var(--ui-divider)]">
-          <div class="px-0.5 text-[11px] font-medium uppercase tracking-wider text-[var(--ui-muted)]">Telemetry</div>
+        <!-- Geometry Details -->
+        <section class="space-y-2.5 pt-4 border-t border-[var(--ui-divider)]" aria-labelledby="inspector-details-heading">
+          <h3 id="inspector-details-heading" class="px-0.5 text-[11px] font-semibold tracking-tight text-[var(--ui-muted)]">Asset details</h3>
 
-          <div class="grid grid-cols-2 gap-2">
-            <div class="rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] px-2.5 py-2">
-              <div class="text-[10px] text-[var(--ui-muted)]">Meshes</div>
-              <div id="info-meshes" class="font-mono text-sm font-semibold text-[var(--ui-heading)]">0</div>
+          <dl class="grid grid-cols-2 gap-x-3 gap-y-2.5 px-0.5">
+            <div>
+              <dt class="text-[11px] text-[var(--ui-muted)]">Meshes</dt>
+              <dd id="info-meshes" class="font-mono tabular-nums text-sm font-semibold text-[var(--ui-heading)]">0</dd>
             </div>
-            <div class="rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] px-2.5 py-2">
-              <div class="text-[10px] text-[var(--ui-muted)]">Materials</div>
-              <div id="info-materials" class="font-mono text-sm font-semibold text-[var(--ui-heading)]">0</div>
+            <div>
+              <dt class="text-[11px] text-[var(--ui-muted)]">Materials</dt>
+              <dd id="info-materials" class="font-mono tabular-nums text-sm font-semibold text-[var(--ui-heading)]">0</dd>
             </div>
-            <div class="rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] px-2.5 py-2">
-              <div class="text-[10px] text-[var(--ui-muted)]">Triangles</div>
-              <div id="info-triangles" class="font-mono text-sm font-semibold text-[var(--ui-heading)]">0</div>
+            <div>
+              <dt class="text-[11px] text-[var(--ui-muted)]">Triangles</dt>
+              <dd id="info-triangles" class="font-mono tabular-nums text-sm font-semibold text-[var(--ui-heading)]">0</dd>
             </div>
-            <div class="rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] px-2.5 py-2">
-              <div class="text-[10px] text-[var(--ui-muted)]">Vertices</div>
-              <div id="info-vertices" class="font-mono text-sm font-semibold text-[var(--ui-heading)]">0</div>
+            <div>
+              <dt class="text-[11px] text-[var(--ui-muted)]">Vertices</dt>
+              <dd id="info-vertices" class="font-mono tabular-nums text-sm font-semibold text-[var(--ui-heading)]">0</dd>
             </div>
-          </div>
+          </dl>
 
-          <div class="rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] px-2.5 py-2 space-y-1.5 text-[11.5px]">
+          <dl class="pt-2 border-t border-[var(--ui-divider)] space-y-1.5 px-0.5 text-xs">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[var(--ui-muted)]">File</span>
-              <span id="info-name" class="truncate max-w-[155px] font-medium text-[var(--ui-text)]">Studio Showcase Core</span>
+              <dt class="text-[var(--ui-muted)]">File</dt>
+              <dd id="info-name" class="truncate max-w-[160px] font-medium text-[var(--ui-text)]">Studio Showcase Core</dd>
             </div>
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[var(--ui-muted)]">Size</span>
-              <span id="info-size" class="font-mono text-[var(--ui-text)]">Procedural</span>
+              <dt class="text-[var(--ui-muted)]">Size</dt>
+              <dd id="info-size" class="font-mono tabular-nums text-[var(--ui-text)]">Procedural</dd>
             </div>
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[var(--ui-muted)]">Bounds</span>
-              <span id="info-dimensions" class="font-mono text-[10.5px] text-[var(--ui-text)]">0.00 × 0.00 × 0.00</span>
+              <dt class="text-[var(--ui-muted)]">Dimensions</dt>
+              <dd id="info-dimensions" class="font-mono tabular-nums text-[11px] text-[var(--ui-text)]">0.00 &times; 0.00 &times; 0.00</dd>
             </div>
-          </div>
+          </dl>
         </section>
 
       </div>
     </aside>
   </div>
 
-  <!-- Status Pill -->
-  <div id="loading-pill" class="fixed top-16 left-1/2 -translate-x-1/2 z-40 hidden items-center gap-2 rounded-full border border-[var(--ui-border)] bg-[var(--ui-bg)] px-4 py-1.5 text-xs font-medium text-[var(--ui-text)] shadow-lg">
-    <svg class="h-3.5 w-3.5 animate-spin text-[var(--ui-accent)]" viewBox="0 0 24 24" fill="none">
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]">
+    <div class="w-full max-w-md rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg)] shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-[var(--ui-divider)]">
+        <h2 id="shortcuts-modal-title" class="text-sm font-semibold text-[var(--ui-heading)]">Keyboard shortcuts</h2>
+        <button id="close-shortcuts-btn" type="button" aria-label="Close keyboard shortcuts"
+          class="icon-btn flex h-8 w-8 items-center justify-center rounded-lg text-base leading-none transition">
+          &times;
+        </button>
+      </div>
+      <div class="p-5 space-y-4 max-h-[70vh] overflow-y-auto studio-scroll text-xs">
+        <div class="space-y-1.5">
+          <h3 class="text-[11px] font-semibold text-[var(--ui-muted)]">Camera</h3>
+          <div class="flex items-center justify-between py-1"><span>Fit camera to model</span><kbd class="kbd-tag">R</kbd></div>
+          <div class="flex items-center justify-between py-1"><span>Front / Right / Top / Iso</span><span class="flex gap-1"><kbd class="kbd-tag">1</kbd><kbd class="kbd-tag">2</kbd><kbd class="kbd-tag">3</kbd><kbd class="kbd-tag">4</kbd></span></div>
+        </div>
+        <div class="space-y-1.5 pt-3 border-t border-[var(--ui-divider)]">
+          <h3 class="text-[11px] font-semibold text-[var(--ui-muted)]">Posing &amp; timeline</h3>
+          <div class="flex items-center justify-between py-1"><span>Play / pause animation</span><kbd class="kbd-tag">Space</kbd></div>
+          <div class="flex items-center justify-between py-1"><span>Move / Rotate / Scale</span><span class="flex gap-1"><kbd class="kbd-tag">W</kbd><kbd class="kbd-tag">E</kbd><kbd class="kbd-tag">S</kbd></span></div>
+          <div class="flex items-center justify-between py-1"><span>Toggle local / world axes</span><kbd class="kbd-tag">X</kbd></div>
+          <div class="flex items-center justify-between py-1"><span>Record keyframe</span><kbd class="kbd-tag">K</kbd></div>
+          <div class="flex items-center justify-between py-1"><span>Delete keyframe at playhead</span><kbd class="kbd-tag">Delete</kbd></div>
+          <div class="flex items-center justify-between py-1"><span>Reset selected pose</span><kbd class="kbd-tag">Alt+R</kbd></div>
+          <div class="flex items-center justify-between py-1"><span>Deselect / close dialog</span><kbd class="kbd-tag">Esc</kbd></div>
+        </div>
+        <div class="space-y-1.5 pt-3 border-t border-[var(--ui-divider)]">
+          <h3 class="text-[11px] font-semibold text-[var(--ui-muted)]">Editing &amp; files</h3>
+          <div class="flex items-center justify-between py-1"><span>Undo / Redo</span><span class="flex gap-1"><kbd class="kbd-tag">Ctrl+Z</kbd><kbd class="kbd-tag">Ctrl+Shift+Z</kbd></span></div>
+          <div class="flex items-center justify-between py-1"><span>Export GLB</span><kbd class="kbd-tag">Ctrl+E</kbd></div>
+          <div class="flex items-center justify-between py-1"><span>Show this dialog</span><kbd class="kbd-tag">?</kbd></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Indicator -->
+  <div id="loading-pill" role="status" aria-live="polite"
+    class="fixed top-16 left-1/2 -translate-x-1/2 z-40 hidden items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-bg)] px-4 py-2 text-xs font-medium text-[var(--ui-text)] shadow-lg">
+    <svg class="h-3.5 w-3.5 motion-safe:animate-spin text-[var(--ui-accent)]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
       <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
     </svg>
@@ -426,7 +562,8 @@
   </div>
 
   <!-- Toast Container -->
-  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] sm:w-full pointer-events-none"></div>
+  <div id="toast-container" aria-live="polite" aria-relevant="additions"
+    class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] sm:w-full pointer-events-none"></div>
 
   <script type="module" src="app.js"></script>
 </body>

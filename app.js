@@ -1,1810 +1,2251 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+// ---------------------------------------------------------------------------
+// Theme definitions synchronized with style.css
+// ---------------------------------------------------------------------------
+const THEMES = {
+  'light-gray': {
+    label: 'Light',
+    bg: 0xeef1f5,
+    fog: 0xeef1f5,
+    gridMain: 0xbac4d4,
+    gridSub: 0xd5dce6,
+    shadowOpacity: 0.14,
+    envIntensity: 0.85,
+    hemiSky: 0xffffff,
+    hemiGround: 0xd4dae3,
+    hemiIntensity: 0.85,
+    keyIntensity: 2.0,
+    rimIntensity: 0.65,
+  },
+  'dark-studio': {
+    label: 'Dark',
+    bg: 0x0b0c0f,
+    fog: 0x0b0c0f,
+    gridMain: 0x2e3440,
+    gridSub: 0x1b1e26,
+    shadowOpacity: 0.42,
+    envIntensity: 0.72,
+    hemiSky: 0xcbd5e1,
+    hemiGround: 0x111318,
+    hemiIntensity: 0.45,
+    keyIntensity: 2.1,
+    rimIntensity: 0.9,
+  },
+  charcoal: {
+    label: 'Charcoal',
+    bg: 0x22262e,
+    fog: 0x22262e,
+    gridMain: 0x414959,
+    gridSub: 0x2d323d,
+    shadowOpacity: 0.34,
+    envIntensity: 0.78,
+    hemiSky: 0xe2e8f0,
+    hemiGround: 0x1f242d,
+    hemiIntensity: 0.55,
+    keyIntensity: 2.0,
+    rimIntensity: 0.85,
+  },
+  'deep-navy': {
+    label: 'Navy',
+    bg: 0x0b152a,
+    fog: 0x0b152a,
+    gridMain: 0x264073,
+    gridSub: 0x142648,
+    shadowOpacity: 0.45,
+    envIntensity: 0.75,
+    hemiSky: 0xbfdbfe,
+    hemiGround: 0x091326,
+    hemiIntensity: 0.5,
+    keyIntensity: 2.1,
+    rimIntensity: 1.0,
+  },
+};
+
+const CUSTOM_CLIP_NAME = 'Custom Pose';
+const CUSTOM_CLIP_DURATION = 4.0;
+const DEFAULT_EXPOSURE = 1.1;
+const DEFAULT_ROTATE_SPEED = 1.5;
+const KEY_MATCH_EPS = 0.08;
+const MAX_HISTORY = 40;
+const MOBILE_BREAKPOINT = 768;
+
+const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+// ---------------------------------------------------------------------------
+// DOM References
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+
+const dom = {
+  srAnnouncer: $('sr-announcer'),
+  dropOverlay: $('drop-overlay'),
+  drawerBackdrop: $('drawer-backdrop'),
+  toggleModelsBtn: $('toggle-models-btn'),
+  closeModelsBtn: $('close-models-btn'),
+  restoreModelsBtn: $('restore-models-btn'),
+  modelsPanel: $('models-panel'),
+  toggleStudioBtn: $('toggle-studio-btn'),
+  closeStudioBtn: $('close-studio-btn'),
+  studioPanel: $('studio-panel'),
+  searchForm: $('header-search-form'),
+  searchInput: $('header-search-input'),
+  clearSearchBtn: $('clear-search-btn'),
+  fileInput: $('file-input'),
+  textureInput: $('texture-input'),
+  uploadBtn: $('upload-btn'),
+  panelUploadBtn: $('panel-upload-btn'),
+  undoBtn: $('undo-btn'),
+  redoBtn: $('redo-btn'),
+  shortcutsBtn: $('shortcuts-btn'),
+  inlineShortcutsBtn: $('inline-shortcuts-btn'),
+  shortcutsModal: $('shortcuts-modal'),
+  closeShortcutsBtn: $('close-shortcuts-btn'),
+  headerFitBtn: $('header-fit-btn'),
+  headerExportBtn: $('header-export-btn'),
+  sidebarExportBtn: $('sidebar-export-btn'),
+  sidebarKeyframeBtn: $('sidebar-keyframe-btn'),
+  sidebarResetPoseBtn: $('sidebar-reset-pose-btn'),
+  modelCountBadge: $('model-count-badge'),
+  modelsList: $('models-list'),
+  headerActiveName: $('header-active-name'),
+  headerStatsPill: $('header-stats-pill'),
+  headerTrisBadge: $('header-tris-badge'),
+  tabWireframeBtn: $('tab-wireframe-btn'),
+  tabVertexColorsBtn: $('tab-vertex-colors-btn'),
+  tabAutoRotateBtn: $('tab-autorotate-btn'),
+  tabGridBtn: $('tab-grid-btn'),
+  inspectorBadge: $('inspector-badge'),
+  viewportContainer: $('viewport-container'),
+  canvas: $('three-canvas'),
+  webglFallback: $('webgl-fallback'),
+  webglFallbackMsg: $('webgl-fallback-msg'),
+  webglReloadBtn: $('webgl-reload-btn'),
+  posingToolbar: $('posing-toolbar'),
+  posingTargetLabel: $('posing-target-label'),
+  poseSpaceBtn: $('pose-space-btn'),
+  poseKeyframeBtn: $('pose-keyframe-btn'),
+  poseResetBtn: $('pose-reset-btn'),
+  poseDoneBtn: $('pose-done-btn'),
+  viewportHint: $('viewport-hint'),
+  animBar: $('animation-bar'),
+  animPlayBtn: $('anim-play-btn'),
+  iconPause: $('icon-pause'),
+  iconPlay: $('icon-play'),
+  animClipSelect: $('anim-clip-select'),
+  animScrubber: $('anim-scrubber'),
+  animTimecode: $('anim-timecode'),
+  bgLabel: $('bg-label'),
+  autoRotateToggle: $('auto-rotate-toggle'),
+  rotateSpeedSlider: $('rotate-speed-slider'),
+  rotateSpeedVal: $('rotate-speed-val'),
+  wireframeToggle: $('wireframe-toggle'),
+  vertexColorsToggle: $('vertex-colors-toggle'),
+  gridToggle: $('grid-toggle'),
+  exposureSlider: $('exposure-slider'),
+  exposureVal: $('exposure-val'),
+  resetExposureBtn: $('reset-exposure-btn'),
+  textureStatusBadge: $('texture-status-badge'),
+  materialsList: $('materials-list'),
+  infoMeshes: $('info-meshes'),
+  infoMaterials: $('info-materials'),
+  infoTriangles: $('info-triangles'),
+  infoVertices: $('info-vertices'),
+  infoName: $('info-name'),
+  infoSize: $('info-size'),
+  infoDimensions: $('info-dimensions'),
+  loadingPill: $('loading-pill'),
+  loadingText: $('loading-text'),
+  toastContainer: $('toast-container'),
+};
+
+// ---------------------------------------------------------------------------
+// Application State
+// ---------------------------------------------------------------------------
 const state = {
+  theme: 'light-gray',
+  autoRotate: !prefersReducedMotion,
+  rotateSpeed: DEFAULT_ROTATE_SPEED,
+  wireframe: false,
+  vertexColors: true,
+  showGrid: true,
+  exposure: DEFAULT_EXPOSURE,
+  activeView: 'iso',
+  searchQuery: '',
   models: [],
   activeModelId: null,
-  autoRotate: true,
-  autoRotateSpeed: 1.5,
-  wireframe: false,
-  useVertexColors: true,
-  showGrid: true,
-  bgPreset: 'light-gray',
-  exposure: 1.1,
-  mixer: null,
-  activeAction: null,
-  isPlaying: true,
-  playbackSpeed: 1.0,
-  isScrubbing: false,
-  cameraTransition: null,
-  selectedTarget: null,
-  gizmoMode: 'rotate',
+  selectedObject: null,
+  skeletonHelper: null,
   gizmoSpace: 'local',
-  isDraggingGizmo: false,
-  isOrbiting: false,
-  manualDuration: 4.0,
-  manualTracks: new Map(),
-  restPoses: new WeakMap(),
-  manualClipIndex: -1,
+  gizmoMode: 'rotate',
+  isPlaying: !prefersReducedMotion,
+  playbackSpeed: 1,
+  isScrubbing: false,
   pendingTextureMaterial: null,
-  searchQuery: '',
+  nextModelSeq: 1,
+  history: [],
+  redoStack: [],
+  dragStartTransform: null,
+  lastModalTrigger: null,
+  contextLost: false,
 };
 
-const BG_PRESETS = {
-  'light-gray':  { color: 0xeef1f5, label: 'Light',    gridCenter: 0x94a3b8, gridLine: 0xdbe2ec, shadowOpacity: 0.16, groundBounce: 0xdbe4f0 },
-  'dark-studio': { color: 0x0b0c0f, label: 'Dark',     gridCenter: 0x3b404d, gridLine: 0x1c1f26, shadowOpacity: 0.36, groundBounce: 0x181b22 },
-  'charcoal':    { color: 0x22262e, label: 'Charcoal', gridCenter: 0x525b70, gridLine: 0x303642, shadowOpacity: 0.34, groundBounce: 0x262b36 },
-  'deep-navy':   { color: 0x0b152a, label: 'Navy',     gridCenter: 0x2b4570, gridLine: 0x162747, shadowOpacity: 0.38, groundBounce: 0x13223d },
-};
+// Reference count for blob URLs shared across multi-file drops
+const blobRefCounts = new Map();
 
-const container = document.getElementById('viewport-container');
-const canvas = document.getElementById('three-canvas');
-const dropOverlay = document.getElementById('drop-overlay');
-const fileInput = document.getElementById('file-input');
-const textureInput = document.getElementById('texture-input');
-const modelsPanel = document.getElementById('models-panel');
-const studioPanel = document.getElementById('studio-panel');
-const restoreModelsBtn = document.getElementById('restore-models-btn');
-const modelsListEl = document.getElementById('models-list');
-const materialsListEl = document.getElementById('materials-list');
-const textureStatusBadge = document.getElementById('texture-status-badge');
-const modelCountBadge = document.getElementById('model-count-badge');
-const loadingPill = document.getElementById('loading-pill');
-const loadingText = document.getElementById('loading-text');
-const toastContainer = document.getElementById('toast-container');
-
-const animationBar = document.getElementById('animation-bar');
-const animPlayBtn = document.getElementById('anim-play-btn');
-const iconPause = document.getElementById('icon-pause');
-const iconPlay = document.getElementById('icon-play');
-const animClipSelect = document.getElementById('anim-clip-select');
-const animScrubber = document.getElementById('anim-scrubber');
-const animTimecode = document.getElementById('anim-timecode');
-const inspectorBadge = document.getElementById('inspector-badge');
-
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: 'high-performance',
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(container.clientWidth, container.clientHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = state.exposure;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(BG_PRESETS[state.bgPreset].color);
-
-const pmremGenerator = new THREE.PMREMGenerator(renderer);
-const roomEnvTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environment = roomEnvTexture;
-scene.environmentIntensity = 0.85;
-
-const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.05, 500);
-camera.position.set(3.2, 2.2, 3.8);
-
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.06;
-controls.screenSpacePanning = true;
-controls.minDistance = 0.2;
-controls.maxDistance = 100;
-controls.autoRotate = state.autoRotate;
-controls.autoRotateSpeed = state.autoRotateSpeed;
-controls.target.set(0, 1.0, 0);
-
-controls.addEventListener('start', () => {
-  state.cameraTransition = null;
-  state.isOrbiting = true;
-  if (!state.isDraggingGizmo) {
-    canvas.classList.add('is-orbiting');
-  }
-});
-controls.addEventListener('end', () => {
-  state.isOrbiting = false;
-  canvas.classList.remove('is-orbiting');
-});
-
-const transformControls = new TransformControls(camera, renderer.domElement);
-transformControls.setMode(state.gizmoMode);
-transformControls.setSpace(state.gizmoSpace);
-transformControls.setSize(window.innerWidth < 768 ? 1.05 : 0.8);
-const gizmoHelper = transformControls.getHelper();
-scene.add(gizmoHelper);
-
-let skeletonHelper = null;
-const raycaster = new THREE.Raycaster();
-const pointerNdc = new THREE.Vector2();
-const pointerDownPos = new THREE.Vector2();
-let pointerDownTime = 0;
-
-transformControls.addEventListener('dragging-changed', (event) => {
-  state.isDraggingGizmo = event.value;
-  controls.enabled = !event.value;
-  canvas.classList.toggle('is-posing', event.value);
-  if (event.value) {
-    if (state.isPlaying && state.activeAction) {
-      state.isPlaying = false;
-      state.activeAction.paused = true;
-      updatePlayPauseUI();
-    }
-  }
-});
-
-const hemiLight = new THREE.HemisphereLight(0xffffff, BG_PRESETS['light-gray'].groundBounce, 0.55);
-hemiLight.position.set(0, 10, 0);
-scene.add(hemiLight);
-
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
-dirLight.position.set(4.5, 7.5, 5.5);
-dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(2048, 2048);
-dirLight.shadow.camera.near = 0.5;
-dirLight.shadow.camera.far = 25;
-const d = 4.5;
-dirLight.shadow.camera.left = -d;
-dirLight.shadow.camera.right = d;
-dirLight.shadow.camera.top = d;
-dirLight.shadow.camera.bottom = -d;
-dirLight.shadow.bias = -0.0005;
-scene.add(dirLight);
-
-const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.65);
-rimLight.position.set(-5, 3, -5);
-scene.add(rimLight);
-
-let gridHelper = new THREE.GridHelper(10, 20, BG_PRESETS['light-gray'].gridCenter, BG_PRESETS['light-gray'].gridLine);
-gridHelper.material.opacity = 0.8;
-gridHelper.material.transparent = true;
-scene.add(gridHelper);
-
-const shadowPlane = new THREE.Mesh(
-  new THREE.PlaneGeometry(16, 16),
-  new THREE.ShadowMaterial({ opacity: BG_PRESETS['light-gray'].shadowOpacity })
-);
-shadowPlane.rotation.x = -Math.PI / 2;
-shadowPlane.receiveShadow = true;
-scene.add(shadowPlane);
-
-const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
-
-function setAnimationBarVisible(visible) {
-  animationBar.classList.toggle('hidden', !visible);
+function retainBlobUrls(urls) {
+  urls.forEach((url) => {
+    blobRefCounts.set(url, (blobRefCounts.get(url) || 0) + 1);
+  });
 }
 
-function createShowcaseModel() {
-  const root = new THREE.Group();
-  root.name = 'StudioShowcaseCore';
-
-  const slateMetalMat = new THREE.MeshStandardMaterial({
-    name: 'Slate_Titanium',
-    color: 0x20242c,
-    metalness: 0.84,
-    roughness: 0.25,
+function releaseBlobUrls(urls) {
+  urls.forEach((url) => {
+    const next = (blobRefCounts.get(url) || 0) - 1;
+    if (next <= 0) {
+      blobRefCounts.delete(url);
+      URL.revokeObjectURL(url);
+    } else {
+      blobRefCounts.set(url, next);
+    }
   });
-  const brushedSilverMat = new THREE.MeshStandardMaterial({
-    name: 'Brushed_Aluminum',
-    color: 0xcbd5e1,
-    metalness: 0.88,
-    roughness: 0.2,
+}
+
+// ---------------------------------------------------------------------------
+// Three.js Setup with WebGL Fallback Safety
+// ---------------------------------------------------------------------------
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas: dom.canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: false,
   });
-  const accentBlueMat = new THREE.MeshStandardMaterial({
-    name: 'Cobalt_Accent',
-    color: 0x2563eb,
-    emissive: 0x1e40af,
-    emissiveIntensity: 0.35,
-    metalness: 0.42,
-    roughness: 0.2,
+} catch (err) {
+  console.error('WebGL initialization failed:', err);
+  showWebGLFallback('WebGL could not be initialized on this device or browser.');
+}
+
+function showWebGLFallback(message) {
+  state.contextLost = true;
+  if (dom.webglFallbackMsg && message) dom.webglFallbackMsg.textContent = message;
+  dom.webglFallback?.classList.remove('hidden');
+}
+
+function hideWebGLFallback() {
+  state.contextLost = false;
+  dom.webglFallback?.classList.add('hidden');
+}
+
+dom.webglReloadBtn?.addEventListener('click', () => window.location.reload());
+
+dom.canvas?.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  showWebGLFallback('The graphics context was interrupted. Waiting to restore or reload the viewport.');
+  announce('3D viewport graphics context lost.');
+});
+
+dom.canvas?.addEventListener('webglcontextrestored', () => {
+  hideWebGLFallback();
+  resizeViewport();
+  announce('3D viewport restored.');
+});
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = state.exposure;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+}
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(THEMES[state.theme].bg);
+scene.fog = new THREE.Fog(THEMES[state.theme].fog, 14, 42);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 150);
+camera.position.set(3.2, 2.2, 3.8);
+
+if (renderer) {
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const roomEnv = new RoomEnvironment();
+  const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = THEMES[state.theme].envIntensity;
+  roomEnv.dispose();
+  pmremGenerator.dispose();
+}
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd4dae3, 0.85);
+scene.add(hemiLight);
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+keyLight.position.set(5, 8, 6);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 0.5;
+keyLight.shadow.camera.far = 30;
+const shadowBound = 4.5;
+keyLight.shadow.camera.left = -shadowBound;
+keyLight.shadow.camera.right = shadowBound;
+keyLight.shadow.camera.top = shadowBound;
+keyLight.shadow.camera.bottom = -shadowBound;
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.normalBias = 0.025;
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.65);
+rimLight.position.set(-5, 4, -6);
+scene.add(rimLight);
+
+const floorGeo = new THREE.PlaneGeometry(60, 60);
+const floorMat = new THREE.ShadowMaterial({ opacity: THEMES[state.theme].shadowOpacity });
+const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+floorMesh.rotation.x = -Math.PI / 2;
+floorMesh.position.y = -0.002;
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+let gridHelper = createGrid(THEMES[state.theme].gridMain, THEMES[state.theme].gridSub);
+scene.add(gridHelper);
+
+function createGrid(mainColor, subColor) {
+  const helper = new THREE.GridHelper(16, 16, mainColor, subColor);
+  helper.position.y = 0;
+  const mats = Array.isArray(helper.material) ? helper.material : [helper.material];
+  mats.forEach((m) => {
+    m.transparent = true;
+    m.opacity = 0.65;
+    m.depthWrite = false;
   });
-  const glassCoreMat = new THREE.MeshPhysicalMaterial({
-    name: 'Optical_Core',
-    color: 0xdbeafe,
-    metalness: 0.05,
-    roughness: 0.08,
-    transmission: 0.72,
-    thickness: 0.8,
-    ior: 1.48,
-  });
+  return helper;
+}
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.3, 0.14, 64), slateMetalMat);
-  base.position.y = 0.07;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  root.add(base);
+const orbitControls = new OrbitControls(camera, dom.canvas);
+orbitControls.enableDamping = !prefersReducedMotion;
+orbitControls.dampingFactor = 0.07;
+orbitControls.autoRotate = state.autoRotate;
+orbitControls.autoRotateSpeed = state.rotateSpeed;
+orbitControls.minDistance = 0.35;
+orbitControls.maxDistance = 30;
+orbitControls.maxPolarAngle = Math.PI * 0.495;
+orbitControls.target.set(0, 0.9, 0);
 
-  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.02, 24, 64), accentBlueMat);
-  baseRing.rotation.x = Math.PI / 2;
-  baseRing.position.y = 0.14;
-  root.add(baseRing);
+const transformControls = new TransformControls(camera, dom.canvas);
+transformControls.setMode(state.gizmoMode);
+transformControls.setSpace(state.gizmoSpace);
+transformControls.setSize(0.75);
+const transformHelper = typeof transformControls.getHelper === 'function'
+  ? transformControls.getHelper()
+  : transformControls;
+scene.add(transformHelper);
 
-  const gimbalPivot = new THREE.Group();
-  gimbalPivot.name = 'GimbalPivot';
-  gimbalPivot.position.y = 1.35;
-  root.add(gimbalPivot);
+transformControls.addEventListener('dragging-changed', (e) => {
+  orbitControls.enabled = !e.value;
+  dom.canvas.classList.toggle('is-posing', e.value);
 
-  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.055, 32, 80), brushedSilverMat);
-  outerRing.castShadow = true;
-  gimbalPivot.add(outerRing);
+  const obj = state.selectedObject;
+  const model = getActiveModel();
+  if (e.value && obj && model) {
+    state.dragStartTransform = cloneTransform(obj);
+    setInspectorBadge(`Posing ${getObjectLabel(obj)}`, true);
+  } else if (!e.value && obj && model && state.dragStartTransform) {
+    const endTransform = cloneTransform(obj);
+    if (!transformsEqual(state.dragStartTransform, endTransform)) {
+      pushHistory({
+        type: 'transform',
+        modelId: model.id,
+        objectName: obj.name,
+        before: state.dragStartTransform,
+        after: endTransform,
+      });
+    }
+    state.dragStartTransform = null;
+    setInspectorBadge(`Selected: ${getObjectLabel(obj)}`, true);
+  }
+});
 
-  const midRing = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 28, 72), slateMetalMat);
-  midRing.name = 'MidRing';
-  midRing.rotation.y = Math.PI / 4;
-  midRing.castShadow = true;
-  gimbalPivot.add(midRing);
+orbitControls.addEventListener('start', () => {
+  if (!transformControls.dragging) {
+    dom.canvas.classList.add('is-orbiting');
+    setActiveViewPreset(null);
+  }
+});
 
-  const coreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), glassCoreMat);
-  coreMesh.name = 'CrystalCore';
-  coreMesh.castShadow = true;
-  gimbalPivot.add(coreMesh);
+orbitControls.addEventListener('end', () => {
+  dom.canvas.classList.remove('is-orbiting');
+});
 
-  const innerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), accentBlueMat);
-  innerCore.name = 'InnerEnergyCore';
-  gimbalPivot.add(innerCore);
+const gltfLoader = new GLTFLoader();
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+gltfLoader.setDRACOLoader(dracoLoader);
 
-  const times = [0, 3, 6];
-  const midRingTrack = new THREE.QuaternionKeyframeTrack(
-    'MidRing.quaternion',
-    times,
-    [
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)).toArray(),
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, Math.PI, 0)).toArray(),
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI * 2, Math.PI * 2, 0)).toArray(),
-    ]
-  );
-  const coreTrack = new THREE.QuaternionKeyframeTrack(
-    'CrystalCore.quaternion',
-    times,
-    [
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)).toArray(),
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI, Math.PI, Math.PI * 0.5)).toArray(),
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI * 2, Math.PI * 2, Math.PI)).toArray(),
-    ]
-  );
-  const clip = new THREE.AnimationClip('Kinetic Idle Loop', 6, [midRingTrack, coreTrack]);
+const gltfExporter = new GLTFExporter();
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const clock = new THREE.Clock();
 
-  return { group: root, animations: [clip] };
+let cameraTween = null;
+
+// ---------------------------------------------------------------------------
+// Utility & Accessibility Helpers
+// ---------------------------------------------------------------------------
+function formatNumber(n) {
+  return Number(n || 0).toLocaleString('en-US');
 }
 
 function formatBytes(bytes) {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+  if (bytes == null) return 'Procedural';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-async function recoverEmbeddedTextures(gltf, root) {
-  const uniqueMaterials = [];
-  const seen = new Set();
-
-  root.traverse((child) => {
-    if (!child.isMesh || !child.material) return;
-    const mats = Array.isArray(child.material) ? child.material : [child.material];
-    mats.forEach((mat) => {
-      if (mat && !seen.has(mat)) {
-        seen.add(mat);
-        uniqueMaterials.push(mat);
-      }
-    });
-  });
-
-  uniqueMaterials.forEach((mat) => {
-    if (!mat.map && mat.emissiveMap) {
-      mat.map = mat.emissiveMap;
-      mat.map.colorSpace = THREE.SRGBColorSpace;
-      mat.emissiveMap = null;
-      if (mat.emissive) mat.emissive.setHex(0x000000);
-      mat.needsUpdate = true;
-    }
-  });
-
-  const parser = gltf && gltf.parser;
-  const json = parser && parser.json;
-  if (!json || !Array.isArray(json.textures) || json.textures.length === 0) return;
-
-  const missingMapMats = uniqueMaterials.filter((m) => !m.map);
-  if (missingMapMats.length === 0) return;
-
-  const diffuseCandidates = [];
-  for (let texIdx = 0; texIdx < json.textures.length; texIdx++) {
-    const texDef = json.textures[texIdx];
-    const imgDef = json.images && texDef.source !== undefined ? json.images[texDef.source] : null;
-    const rawName = (texDef.name || (imgDef && imgDef.name) || '').toLowerCase();
-
-    if (/(normal|_n\b|_nrm|rough|metal|_m\b|_r\b|mask|_id\b|ramp|lightmap|ao\b)/i.test(rawName)) {
-      continue;
-    }
-    try {
-      const texture = await parser.getDependency('texture', texIdx);
-      if (texture) {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        diffuseCandidates.push({ name: rawName, texture });
-      }
-    } catch {
-      // Ignore unreadable entries
-    }
-  }
-
-  if (diffuseCandidates.length === 0) return;
-
-  missingMapMats.forEach((mat) => {
-    const matName = (mat.name || '').toLowerCase();
-    const tokens = matName.split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !['mat', 'mi', 'material', 'inst'].includes(t));
-
-    let matched = diffuseCandidates.find((c) => tokens.some((tok) => c.name.includes(tok)));
-    if (!matched && diffuseCandidates.length === 1) {
-      matched = diffuseCandidates[0];
-    }
-
-    if (matched) {
-      mat.map = matched.texture;
-      mat.color.setHex(0xffffff);
-      mat.needsUpdate = true;
-    }
-  });
+function formatTime(s) {
+  return `${Math.max(0, s || 0).toFixed(1)}s`;
 }
 
-function detectAnimeShaderMasks(root) {
-  let hasTexturedMask = false;
-
-  root.traverse((child) => {
-    if (hasTexturedMask || !child.isMesh || !child.geometry) return;
-    const colorAttr = child.geometry.attributes.color;
-    if (!colorAttr || colorAttr.count === 0) return;
-
-    const mats = Array.isArray(child.material) ? child.material : [child.material];
-    const hasDiffuseMap = mats.some((m) => m && m.map);
-
-    if (hasDiffuseMap) {
-      hasTexturedMask = true;
-    }
-  });
-
-  return hasTexturedMask;
+function getObjectLabel(obj) {
+  if (!obj) return 'Part';
+  return (obj.name || obj.type || 'Part').replace(/_/g, ' ');
 }
 
-function normalizeAndInspectModel(rawScene) {
-  rawScene.updateMatrixWorld(true);
-  const rawBox = new THREE.Box3().setFromObject(rawScene);
-  const rawSize = new THREE.Vector3();
-  const rawCenter = new THREE.Vector3();
+function getActiveModel() {
+  return state.models.find((m) => m.id === state.activeModelId) || null;
+}
 
-  if (rawBox.isEmpty()) {
-    rawSize.set(1, 1, 1);
-    rawCenter.set(0, 0, 0);
-  } else {
-    rawBox.getSize(rawSize);
-    rawBox.getCenter(rawCenter);
-  }
-
-  const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
-  const targetSize = 2.4;
-  const scaleFactor = targetSize / maxDim;
-
-  const wrapper = new THREE.Group();
-  rawScene.scale.multiplyScalar(scaleFactor);
-
-  rawScene.updateMatrixWorld(true);
-  const scaledBox = new THREE.Box3().setFromObject(rawScene);
-  const scaledCenter = new THREE.Vector3();
-  scaledBox.getCenter(scaledCenter);
-
-  rawScene.position.x -= scaledCenter.x;
-  rawScene.position.z -= scaledCenter.z;
-  rawScene.position.y -= scaledBox.min.y;
-
-  wrapper.add(rawScene);
-
-  let meshCount = 0;
-  let triangleCount = 0;
-  let vertexCount = 0;
-  const uniqueMaterials = new Set();
-
-  wrapper.traverse((child) => {
-    if (!child.name) {
-      child.name = `Node_${child.id}`;
-    }
-    state.restPoses.set(child, {
-      pos: child.position.clone(),
-      quat: child.quaternion.clone(),
-      scale: child.scale.clone(),
-    });
-
-    if (child.isMesh) {
-      meshCount++;
-      child.castShadow = true;
-      child.receiveShadow = true;
-
-      const geom = child.geometry;
-      if (geom) {
-        const posAttr = geom.attributes.position;
-        if (posAttr) {
-          vertexCount += posAttr.count;
-        }
-        if (geom.index) {
-          triangleCount += Math.round(geom.index.count / 3);
-        } else if (posAttr) {
-          triangleCount += Math.round(posAttr.count / 3);
-        }
-      }
-
-      const mats = Array.isArray(child.material) ? child.material : [child.material];
-      mats.forEach((mat, idx) => {
-        if (mat) {
-          if (!mat.name) {
-            mat.name = `${child.name}_Mat${idx > 0 ? `_${idx}` : ''}`;
-          }
-          uniqueMaterials.add(mat);
-          if (mat.userData.originalWireframe === undefined) {
-            mat.userData.originalWireframe = Boolean(mat.wireframe);
-          }
-          if (mat.userData.originalVertexColors === undefined) {
-            mat.userData.originalVertexColors = Boolean(mat.vertexColors);
-          }
-          if (mat.userData.originalColorHex === undefined && mat.color) {
-            mat.userData.originalColorHex = mat.color.getHex();
-          }
-        }
-      });
-    }
-  });
-
-  wrapper.updateMatrixWorld(true);
-  const normBox = new THREE.Box3().setFromObject(wrapper);
-  const normSize = new THREE.Vector3();
-  normBox.getSize(normSize);
-
-  const materialsArray = Array.from(uniqueMaterials);
-  const hasShaderMasks = detectAnimeShaderMasks(wrapper);
-  const hasAnyTexture = materialsArray.some((m) => Boolean(m.map));
-
+function cloneTransform(obj) {
   return {
-    wrapper,
-    normalizedHeight: normSize.y || 1.5,
-    hasShaderMasks,
-    hasAnyTexture,
-    materials: materialsArray,
-    stats: {
-      meshes: meshCount,
-      materials: materialsArray.length,
-      triangles: triangleCount,
-      vertices: vertexCount,
-      dimensions: `${rawSize.x.toFixed(2)} × ${rawSize.y.toFixed(2)} × ${rawSize.z.toFixed(2)}`,
-    }
+    pos: [obj.position.x, obj.position.y, obj.position.z],
+    quat: [obj.quaternion.x, obj.quaternion.y, obj.quaternion.z, obj.quaternion.w],
+    scale: [obj.scale.x, obj.scale.y, obj.scale.z],
   };
 }
 
-function applyMaterialSettingsToModel(group) {
-  if (!group) return;
-  group.traverse((child) => {
-    if (child.isMesh && child.material) {
-      const mats = Array.isArray(child.material) ? child.material : [child.material];
+function applyTransform(obj, t) {
+  obj.position.set(t.pos[0], t.pos[1], t.pos[2]);
+  obj.quaternion.set(t.quat[0], t.quat[1], t.quat[2], t.quat[3]);
+  obj.scale.set(t.scale[0], t.scale[1], t.scale[2]);
+  obj.updateMatrixWorld(true);
+}
+
+function transformsEqual(a, b, eps = 1e-4) {
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(a.pos[i] - b.pos[i]) > eps) return false;
+    if (Math.abs(a.scale[i] - b.scale[i]) > eps) return false;
+  }
+  for (let i = 0; i < 4; i++) {
+    if (Math.abs(a.quat[i] - b.quat[i]) > eps) return false;
+  }
+  return true;
+}
+
+function cloneKeyframesMap(map) {
+  const copy = new Map();
+  map.forEach((list, key) => {
+    copy.set(
+      key,
+      list.map((kf) => ({
+        time: kf.time,
+        pos: [...kf.pos],
+        quat: [...kf.quat],
+        scale: [...kf.scale],
+      }))
+    );
+  });
+  return copy;
+}
+
+function announce(message) {
+  if (!dom.srAnnouncer) return;
+  dom.srAnnouncer.textContent = '';
+  requestAnimationFrame(() => {
+    dom.srAnnouncer.textContent = message;
+  });
+}
+
+function showLoading(text = 'Loading 3D asset...') {
+  if (dom.loadingText) dom.loadingText.textContent = text;
+  dom.loadingPill?.classList.remove('hidden');
+  dom.loadingPill?.classList.add('inline-flex');
+}
+
+function hideLoading() {
+  dom.loadingPill?.classList.add('hidden');
+  dom.loadingPill?.classList.remove('inline-flex');
+}
+
+function showToast(message, type = 'info', action = null) {
+  if (!dom.toastContainer) return;
+  const toast = document.createElement('div');
+  const statusLabel = type === 'error' ? 'Error' : type === 'success' ? 'Done' : '';
+  const colorVar =
+    type === 'error'
+      ? 'text-[var(--ui-danger)]'
+      : type === 'success'
+        ? 'text-[var(--ui-success)]'
+        : 'text-[var(--ui-accent)]';
+
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  toast.className = 'pointer-events-auto flex items-center justify-between gap-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--ui-text)] shadow-xl transition-all duration-150';
+
+  const body = document.createElement('div');
+  body.className = 'min-w-0 leading-snug';
+  if (statusLabel) {
+    const prefix = document.createElement('span');
+    prefix.className = `font-semibold mr-1.5 ${colorVar}`;
+    prefix.textContent = `${statusLabel}:`;
+    body.appendChild(prefix);
+  }
+  body.appendChild(document.createTextNode(message));
+  toast.appendChild(body);
+
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(6px)';
+    setTimeout(() => toast.remove(), 180);
+  };
+
+  if (action && typeof action.onClick === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'shrink-0 rounded-md px-2 py-1 text-[11.5px] font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent-soft)] transition whitespace-nowrap';
+    btn.textContent = action.label;
+    btn.addEventListener('click', () => {
+      action.onClick();
+      dismiss();
+    });
+    toast.appendChild(btn);
+  }
+
+  dom.toastContainer.appendChild(toast);
+  announce(statusLabel ? `${statusLabel}: ${message}` : message);
+
+  const timeout = action ? 5500 : 3200;
+  setTimeout(dismiss, timeout);
+}
+
+function setInspectorBadge(label, isPosing = false) {
+  if (!dom.inspectorBadge) return;
+  dom.inspectorBadge.textContent = label;
+  dom.inspectorBadge.classList.toggle('posing-badge', isPosing);
+}
+
+function setSwitch(el, checked) {
+  if (!el) return;
+  el.setAttribute('aria-checked', checked ? 'true' : 'false');
+}
+
+function setChip(el, active) {
+  if (!el) return;
+  el.setAttribute('data-active', active ? 'true' : 'false');
+  el.setAttribute('aria-pressed', active ? 'true' : 'false');
+}
+
+function sanitizeFileName(name) {
+  return (name || 'model')
+    .replace(/\.(glb|gltf)$/i, '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'model';
+}
+
+// ---------------------------------------------------------------------------
+// Undo / Redo History
+// ---------------------------------------------------------------------------
+function updateUndoRedoButtons() {
+  if (dom.undoBtn) dom.undoBtn.disabled = state.history.length === 0;
+  if (dom.redoBtn) dom.redoBtn.disabled = state.redoStack.length === 0;
+}
+
+function pushHistory(entry) {
+  state.history.push(entry);
+  if (state.history.length > MAX_HISTORY) state.history.shift();
+  state.redoStack = [];
+  updateUndoRedoButtons();
+}
+
+function applyHistoryEntry(entry, isUndo) {
+  const model = state.models.find((m) => m.id === entry.modelId);
+  if (!model) return false;
+
+  if (model.id !== state.activeModelId) {
+    setActiveModel(model.id, false);
+  }
+
+  if (entry.type === 'transform') {
+    const obj = model.root.getObjectByName(entry.objectName);
+    if (!obj) return false;
+    applyTransform(obj, isUndo ? entry.before : entry.after);
+    showToast(`${isUndo ? 'Undid' : 'Redid'} pose edit on ${getObjectLabel(obj)}`, 'info');
+    return true;
+  }
+
+  if (entry.type === 'keyframes') {
+    model.customKeyframes = cloneKeyframesMap(isUndo ? entry.before : entry.after);
+    rebuildCustomClip(model);
+    showToast(`${isUndo ? 'Undid' : 'Redid'} keyframe change`, 'info');
+    return true;
+  }
+
+  return false;
+}
+
+function undo() {
+  const entry = state.history.pop();
+  if (!entry) return;
+  if (applyHistoryEntry(entry, true)) {
+    state.redoStack.push(entry);
+  }
+  updateUndoRedoButtons();
+}
+
+function redo() {
+  const entry = state.redoStack.pop();
+  if (!entry) return;
+  if (applyHistoryEntry(entry, false)) {
+    state.history.push(entry);
+  }
+  updateUndoRedoButtons();
+}
+
+// ---------------------------------------------------------------------------
+// Studio Theme & Display Controls
+// ---------------------------------------------------------------------------
+function applyTheme(themeKey) {
+  const theme = THEMES[themeKey] || THEMES['light-gray'];
+  state.theme = themeKey in THEMES ? themeKey : 'light-gray';
+  document.documentElement.setAttribute('data-theme', state.theme);
+  if (dom.bgLabel) dom.bgLabel.textContent = theme.label;
+
+  document.querySelectorAll('.bg-preset-btn').forEach((btn) => {
+    const active = btn.dataset.bg === state.theme;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
+  scene.background = new THREE.Color(theme.bg);
+  scene.fog.color.setHex(theme.fog);
+  scene.environmentIntensity = theme.envIntensity;
+  hemiLight.color.setHex(theme.hemiSky);
+  hemiLight.groundColor.setHex(theme.hemiGround);
+  hemiLight.intensity = theme.hemiIntensity;
+  keyLight.intensity = theme.keyIntensity;
+  rimLight.intensity = theme.rimIntensity;
+  floorMat.opacity = theme.shadowOpacity;
+
+  scene.remove(gridHelper);
+  gridHelper.geometry.dispose();
+  if (Array.isArray(gridHelper.material)) {
+    gridHelper.material.forEach((m) => m.dispose());
+  } else {
+    gridHelper.material.dispose();
+  }
+  gridHelper = createGrid(theme.gridMain, theme.gridSub);
+  gridHelper.visible = state.showGrid;
+  scene.add(gridHelper);
+}
+
+function setWireframe(enabled) {
+  state.wireframe = Boolean(enabled);
+  setSwitch(dom.wireframeToggle, state.wireframe);
+  setChip(dom.tabWireframeBtn, state.wireframe);
+  state.models.forEach((model) => {
+    model.materials.forEach((entry) => {
+      if ('wireframe' in entry.material) {
+        entry.material.wireframe = state.wireframe;
+        entry.material.needsUpdate = true;
+      }
+    });
+  });
+}
+
+function setVertexColors(enabled) {
+  state.vertexColors = Boolean(enabled);
+  setSwitch(dom.vertexColorsToggle, state.vertexColors);
+  setChip(dom.tabVertexColorsBtn, state.vertexColors);
+  state.models.forEach((model) => {
+    model.root.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      if (!obj.geometry.getAttribute('color')) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       mats.forEach((mat) => {
-        mat.wireframe = state.wireframe ? true : Boolean(mat.userData.originalWireframe);
-        const targetVC = state.useVertexColors ? Boolean(mat.userData.originalVertexColors) : false;
-        if (mat.vertexColors !== targetVC) {
-          mat.vertexColors = targetVC;
-          mat.needsUpdate = true;
-        }
-        if (mat.color && mat.userData.originalColorHex !== undefined) {
-          if (!mat.map && !targetVC && mat.userData.originalColorHex === 0xffffff) {
-            mat.color.setHex(0xd4d4d8);
-          } else {
-            mat.color.setHex(mat.userData.originalColorHex);
-          }
-        }
+        if (!mat || !('vertexColors' in mat)) return;
+        const orig = model.origVertexColors.get(mat.uuid) ?? true;
+        mat.vertexColors = state.vertexColors && orig;
+        mat.needsUpdate = true;
+      });
+    });
+  });
+}
+
+function setAutoRotate(enabled) {
+  state.autoRotate = Boolean(enabled);
+  setSwitch(dom.autoRotateToggle, state.autoRotate);
+  setChip(dom.tabAutoRotateBtn, state.autoRotate);
+  orbitControls.autoRotate = state.autoRotate && !transformControls.dragging && !state.selectedObject;
+}
+
+function setRotateSpeed(speed) {
+  state.rotateSpeed = Math.max(0.5, Math.min(6, Number(speed) || DEFAULT_ROTATE_SPEED));
+  orbitControls.autoRotateSpeed = state.rotateSpeed;
+  if (dom.rotateSpeedSlider) dom.rotateSpeedSlider.value = String(state.rotateSpeed);
+  if (dom.rotateSpeedVal) dom.rotateSpeedVal.textContent = `${state.rotateSpeed.toFixed(1)}x`;
+}
+
+function setGridVisible(visible) {
+  state.showGrid = Boolean(visible);
+  setSwitch(dom.gridToggle, state.showGrid);
+  setChip(dom.tabGridBtn, state.showGrid);
+  gridHelper.visible = state.showGrid;
+  floorMesh.visible = state.showGrid;
+}
+
+function setExposure(ev) {
+  state.exposure = Math.max(0.2, Math.min(2.5, Number(ev) || DEFAULT_EXPOSURE));
+  if (renderer) renderer.toneMappingExposure = state.exposure;
+  if (dom.exposureSlider) dom.exposureSlider.value = String(state.exposure);
+  if (dom.exposureVal) dom.exposureVal.textContent = `${state.exposure.toFixed(2)} EV`;
+}
+
+function setActiveViewPreset(viewKey) {
+  state.activeView = viewKey;
+  document.querySelectorAll('.camera-preset-btn').forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.view === viewKey ? 'true' : 'false');
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Procedural Default Showcase Asset
+// ---------------------------------------------------------------------------
+function buildShowcaseModel() {
+  const root = new THREE.Group();
+  root.name = 'Studio_Showcase_Core';
+
+  const plinthMat = new THREE.MeshStandardMaterial({
+    name: 'Anodized_Plinth',
+    color: 0x334155,
+    metalness: 0.72,
+    roughness: 0.28,
+  });
+
+  const ringOuterMat = new THREE.MeshStandardMaterial({
+    name: 'Brushed_Alloy_Ring',
+    color: 0x94a3b8,
+    metalness: 0.88,
+    roughness: 0.22,
+  });
+
+  const ringInnerMat = new THREE.MeshStandardMaterial({
+    name: 'Cobalt_Frame_Ring',
+    color: 0x2563eb,
+    metalness: 0.65,
+    roughness: 0.24,
+  });
+
+  const coreMat = new THREE.MeshStandardMaterial({
+    name: 'Prism_Core_Faceted',
+    color: 0xffffff,
+    metalness: 0.35,
+    roughness: 0.2,
+    vertexColors: true,
+    flatShading: true,
+  });
+
+  const accentMat = new THREE.MeshStandardMaterial({
+    name: 'Ceramic_Nodes',
+    color: 0xe2e8f0,
+    metalness: 0.15,
+    roughness: 0.18,
+  });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.08, 0.14, 48), plinthMat);
+  base.name = 'Base_Plinth';
+  base.position.y = 0.07;
+  root.add(base);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.72, 0.08, 36), ringOuterMat);
+  collar.name = 'Base_Collar';
+  collar.position.y = 0.18;
+  root.add(collar);
+
+  const rig = new THREE.Group();
+  rig.name = 'Gyro_Assembly';
+  rig.position.y = 1.28;
+  root.add(rig);
+
+  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.055, 24, 96), ringOuterMat);
+  outerRing.name = 'Outer_Gimbal_Ring';
+  outerRing.rotation.x = Math.PI * 0.15;
+  rig.add(outerRing);
+
+  const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.045, 24, 84), ringInnerMat);
+  innerRing.name = 'Inner_Gimbal_Ring';
+  innerRing.rotation.y = Math.PI * 0.35;
+  innerRing.rotation.x = -Math.PI * 0.2;
+  rig.add(innerRing);
+
+  const coreGeo = new THREE.IcosahedronGeometry(0.42, 1).toNonIndexed();
+  const pos = coreGeo.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const cTop = new THREE.Color(0x60a5fa);
+  const cMid = new THREE.Color(0x2563eb);
+  const cBot = new THREE.Color(0x38bdf8);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i += 3) {
+    const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const t = THREE.MathUtils.clamp((cy + 0.42) / 0.84, 0, 1);
+    if (t > 0.5) {
+      tmp.copy(cMid).lerp(cTop, (t - 0.5) * 2);
+    } else {
+      tmp.copy(cBot).lerp(cMid, t * 2);
+    }
+    for (let j = 0; j < 3; j++) {
+      colors[(i + j) * 3] = tmp.r;
+      colors[(i + j) * 3 + 1] = tmp.g;
+      colors[(i + j) * 3 + 2] = tmp.b;
+    }
+  }
+  coreGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  coreGeo.computeVertexNormals();
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.name = 'Faceted_Core';
+  rig.add(core);
+
+  const nodeGeo = new THREE.SphereGeometry(0.085, 24, 16);
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    const node = new THREE.Mesh(nodeGeo, accentMat);
+    node.name = `Orbital_Node_${i + 1}`;
+    node.position.set(Math.cos(angle) * 0.92, Math.sin(angle) * 0.92, 0);
+    outerRing.add(node);
+  }
+
+  const times = [0, 1.5, 3.0, 4.5, 6.0];
+  const quatFromEuler = (x, y, z) => {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+    return [q.x, q.y, q.z, q.w];
+  };
+
+  const showcaseClip = new THREE.AnimationClip('Showcase Orbit', 6.0, [
+    new THREE.QuaternionKeyframeTrack('Outer_Gimbal_Ring.quaternion', times, [
+      ...quatFromEuler(Math.PI * 0.15, 0, 0),
+      ...quatFromEuler(Math.PI * 0.15, Math.PI * 0.5, Math.PI * 0.5),
+      ...quatFromEuler(Math.PI * 0.15, Math.PI, Math.PI),
+      ...quatFromEuler(Math.PI * 0.15, Math.PI * 1.5, Math.PI * 1.5),
+      ...quatFromEuler(Math.PI * 0.15, Math.PI * 2, Math.PI * 2),
+    ]),
+    new THREE.QuaternionKeyframeTrack('Inner_Gimbal_Ring.quaternion', times, [
+      ...quatFromEuler(-Math.PI * 0.2, Math.PI * 0.35, 0),
+      ...quatFromEuler(-Math.PI * 0.2 + Math.PI * 0.5, Math.PI * 0.35, Math.PI * 0.5),
+      ...quatFromEuler(-Math.PI * 0.2 + Math.PI, Math.PI * 0.35, Math.PI),
+      ...quatFromEuler(-Math.PI * 0.2 + Math.PI * 1.5, Math.PI * 0.35, Math.PI * 1.5),
+      ...quatFromEuler(-Math.PI * 0.2 + Math.PI * 2, Math.PI * 0.35, Math.PI * 2),
+    ]),
+    new THREE.QuaternionKeyframeTrack('Faceted_Core.quaternion', times, [
+      ...quatFromEuler(0, 0, 0),
+      ...quatFromEuler(0.3, Math.PI * 0.5, 0),
+      ...quatFromEuler(0, Math.PI, 0.3),
+      ...quatFromEuler(-0.3, Math.PI * 1.5, 0),
+      0, 0, 0, 1,
+    ]),
+    new THREE.VectorKeyframeTrack('Faceted_Core.position', times, [
+      0, 0, 0,
+      0, 0.06, 0,
+      0, 0, 0,
+      0, -0.06, 0,
+      0, 0, 0,
+    ]),
+  ]);
+
+  registerModel({
+    name: 'Studio Showcase Core',
+    fileSize: null,
+    root,
+    animations: [showcaseClip],
+    objectUrls: [],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Model Registration, Normalization & Removal (with Undo)
+// ---------------------------------------------------------------------------
+function registerModel({ name, fileSize, root, animations = [], objectUrls = [] }) {
+  const id = `model-${state.nextModelSeq++}`;
+  retainBlobUrls(objectUrls);
+
+  const usedNames = new Set();
+  let autoIdx = 1;
+  root.traverse((obj) => {
+    if (obj.isMesh || obj.isBone || obj.isGroup) {
+      if (!obj.name) {
+        obj.name = `${obj.isBone ? 'Bone' : obj.isMesh ? 'Mesh' : 'Node'}_${autoIdx++}`;
+      }
+      if (usedNames.has(obj.name)) {
+        let suffix = 2;
+        while (usedNames.has(`${obj.name}_${suffix}`)) suffix++;
+        obj.name = `${obj.name}_${suffix}`;
+      }
+      usedNames.add(obj.name);
+    }
+  });
+
+  root.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(root);
+  const rawSize = new THREE.Vector3();
+  if (!rawBox.isEmpty()) rawBox.getSize(rawSize);
+
+  const wrapper = new THREE.Group();
+  wrapper.name = `Wrapper_${sanitizeFileName(name)}`;
+  wrapper.add(root);
+
+  const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.0001);
+  const normScale = 2.2 / maxDim;
+  root.scale.multiplyScalar(normScale);
+  root.updateMatrixWorld(true);
+
+  const scaledBox = new THREE.Box3().setFromObject(root);
+  const center = new THREE.Vector3();
+  scaledBox.getCenter(center);
+  root.position.x -= center.x;
+  root.position.z -= center.z;
+  root.position.y -= scaledBox.min.y;
+  wrapper.updateMatrixWorld(true);
+
+  let meshes = 0;
+  let triangles = 0;
+  let vertices = 0;
+  const materialMap = new Map();
+  const origVertexColors = new Map();
+  const restTransforms = new Map();
+
+  root.traverse((obj) => {
+    if (obj.isMesh || obj.isBone) {
+      restTransforms.set(obj.uuid, cloneTransform(obj));
+    }
+    if (!obj.isMesh) return;
+
+    meshes += 1;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+
+    const geo = obj.geometry;
+    if (geo) {
+      const posAttr = geo.getAttribute('position');
+      if (posAttr) vertices += posAttr.count;
+      if (geo.index) {
+        triangles += Math.floor(geo.index.count / 3);
+      } else if (posAttr) {
+        triangles += Math.floor(posAttr.count / 3);
+      }
+    }
+
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const hasColorAttr = Boolean(geo?.getAttribute('color'));
+    mats.forEach((mat) => {
+      if (!mat) return;
+      if (!origVertexColors.has(mat.uuid)) {
+        origVertexColors.set(mat.uuid, Boolean(mat.vertexColors));
+      }
+      if ('vertexColors' in mat && hasColorAttr) {
+        mat.vertexColors = state.vertexColors && origVertexColors.get(mat.uuid);
+      }
+      if ('wireframe' in mat) {
+        mat.wireframe = state.wireframe;
+      }
+      if (!materialMap.has(mat.uuid)) {
+        materialMap.set(mat.uuid, {
+          uuid: mat.uuid,
+          name: mat.name || `Material ${materialMap.size + 1}`,
+          material: mat,
+          meshName: obj.name,
+        });
+      }
+    });
+  });
+
+  const mixer = new THREE.AnimationMixer(root);
+
+  const model = {
+    id,
+    name,
+    fileSize,
+    wrapper,
+    root,
+    rawSize,
+    stats: {
+      meshes,
+      materials: materialMap.size,
+      triangles,
+      vertices,
+    },
+    materials: Array.from(materialMap.values()),
+    origVertexColors,
+    restTransforms,
+    mixer,
+    animations: [...animations],
+    activeAction: null,
+    activeClipIndex: animations.length > 0 ? 0 : -1,
+    customKeyframes: new Map(),
+    objectUrls: [...objectUrls],
+  };
+
+  state.models.push(model);
+  scene.add(wrapper);
+  setActiveModel(id, true);
+  return model;
+}
+
+function setActiveModel(id, fit = true) {
+  const target = state.models.find((m) => m.id === id);
+  if (!target) return;
+
+  deselectObject();
+  state.activeModelId = id;
+
+  state.models.forEach((m) => {
+    m.wrapper.visible = m.id === id;
+  });
+
+  if (dom.headerActiveName) dom.headerActiveName.textContent = target.name;
+  if (dom.headerTrisBadge) dom.headerTrisBadge.textContent = `${formatNumber(target.stats.triangles)} tris`;
+  if (dom.modelCountBadge) dom.modelCountBadge.textContent = String(state.models.length);
+  dom.canvas?.setAttribute(
+    'aria-label',
+    `Interactive 3D viewport showing ${target.name} with ${formatNumber(target.stats.triangles)} triangles. Drag to orbit, scroll to zoom, click any part to pose.`
+  );
+
+  if (dom.infoMeshes) dom.infoMeshes.textContent = formatNumber(target.stats.meshes);
+  if (dom.infoMaterials) dom.infoMaterials.textContent = formatNumber(target.stats.materials);
+  if (dom.infoTriangles) dom.infoTriangles.textContent = formatNumber(target.stats.triangles);
+  if (dom.infoVertices) dom.infoVertices.textContent = formatNumber(target.stats.vertices);
+  if (dom.infoName) dom.infoName.textContent = target.name;
+  if (dom.infoSize) dom.infoSize.textContent = formatBytes(target.fileSize);
+  if (dom.infoDimensions) {
+    const s = target.rawSize;
+    dom.infoDimensions.textContent = `${s.x.toFixed(2)} × ${s.y.toFixed(2)} × ${s.z.toFixed(2)}`;
+  }
+
+  renderModelsList();
+  renderMaterialsList();
+  setupModelAnimations(target);
+  setInspectorBadge('Ready', false);
+
+  if (fit) fitCameraToModel(target, 'iso', false);
+}
+
+function disposeModel(model) {
+  model.mixer.stopAllAction();
+  releaseBlobUrls(model.objectUrls);
+  model.root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.geometry?.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((mat) => {
+        if (!mat) return;
+        mat.map?.dispose?.();
+        mat.dispose?.();
       });
     }
   });
 }
 
-function syncDisplayControls() {
-  const wireSwitch = document.getElementById('wireframe-toggle');
-  const wireChip = document.getElementById('tab-wireframe-btn');
-  if (wireSwitch) wireSwitch.setAttribute('aria-checked', String(state.wireframe));
-  if (wireChip) wireChip.dataset.active = String(state.wireframe);
-
-  const vcSwitch = document.getElementById('vertex-colors-toggle');
-  const vcChip = document.getElementById('tab-vertex-colors-btn');
-  if (vcSwitch) vcSwitch.setAttribute('aria-checked', String(state.useVertexColors));
-  if (vcChip) vcChip.dataset.active = String(state.useVertexColors);
-
-  const rotSwitch = document.getElementById('auto-rotate-toggle');
-  const rotChip = document.getElementById('tab-autorotate-btn');
-  if (rotSwitch) rotSwitch.setAttribute('aria-checked', String(state.autoRotate));
-  if (rotChip) rotChip.dataset.active = String(state.autoRotate);
-
-  const gridSwitch = document.getElementById('grid-toggle');
-  const gridChip = document.getElementById('tab-grid-btn');
-  if (gridSwitch) gridSwitch.setAttribute('aria-checked', String(state.showGrid));
-  if (gridChip) gridChip.dataset.active = String(state.showGrid);
-}
-
-function renderMaterialsList(model) {
-  if (!materialsListEl || !model) return;
-  const q = state.searchQuery.trim().toLowerCase();
-  const allMats = model.materials || [];
-  const mats = q ? allMats.filter((m) => (m.name || '').toLowerCase().includes(q)) : allMats;
-
-  const texturedCount = allMats.filter((m) => Boolean(m.map)).length;
-  if (textureStatusBadge) {
-    textureStatusBadge.textContent = `${texturedCount}/${allMats.length} TEX`;
-  }
-
-  materialsListEl.innerHTML = '';
-  if (mats.length === 0) {
-    materialsListEl.innerHTML = `<div class="px-1 py-1 text-[11px] text-[var(--ui-muted)]">No matching materials.</div>`;
+function removeModel(id, event) {
+  event?.stopPropagation();
+  if (state.models.length <= 1) {
+    showToast('Keep at least one model in the scene.', 'info');
     return;
   }
 
-  mats.forEach((mat) => {
-    const hasMap = Boolean(mat.map);
-    const swatchHex = mat.color ? `#${mat.color.getHexString()}` : '#d4d4d8';
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.title = 'Click to assign diffuse texture (.png / .jpg)';
-    row.className = 'action-tile w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition';
-    row.innerHTML = `
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="h-3.5 w-3.5 shrink-0 rounded border border-[var(--ui-border)] shadow-inner" style="background-color: ${swatchHex}"></span>
-        <span class="truncate text-xs font-medium text-[var(--ui-text)]">${escapeHtml(mat.name || 'Material')}</span>
-      </div>
-      <span class="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[9.5px] font-medium ${
-        hasMap
-          ? 'bg-[var(--ui-hover)] text-[var(--ui-text)]'
-          : 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]'
-      }">${hasMap ? 'Mapped' : '+ Tex'}</span>
-    `;
-
-    row.addEventListener('click', () => {
-      state.pendingTextureMaterial = mat;
-      textureInput.click();
-    });
-
-    materialsListEl.appendChild(row);
-  });
-}
-
-function applyImageFileToMaterial(file, targetMat, model) {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    if (model && model.blobUrls) model.blobUrls.push(url);
-
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      url,
-      (texture) => {
-        texture.flipY = false;
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.needsUpdate = true;
-
-        targetMat.map = texture;
-        targetMat.userData.originalColorHex = 0xffffff;
-        if (targetMat.color) targetMat.color.setHex(0xffffff);
-        targetMat.needsUpdate = true;
-        resolve(true);
-      },
-      undefined,
-      () => resolve(false)
-    );
-  });
-}
-
-async function applyTextureFilesToActiveModel(imageFiles) {
-  const model = state.models.find((m) => m.id === state.activeModelId);
-  if (!model || !model.materials || model.materials.length === 0) return;
-
-  let appliedCount = 0;
-
-  for (const file of imageFiles) {
-    const baseName = file.name.replace(/\.[^/.]+$/, '').toLowerCase();
-    if (/(_n$|_nrm|normal|_m$|_r$|rough|metal|mask|_id$|ramp|ao$)/i.test(baseName) && imageFiles.length > 1) {
-      continue;
-    }
-
-    const tokens = baseName
-      .split(/[^a-z0-9]+/)
-      .filter((t) => t.length >= 3 && !['tex', 'texture', 'diff', 'diffuse', 'albedo', 'basecolor', 'color', 'png', 'jpg'].includes(t));
-
-    let matchedMats = model.materials.filter((mat) => {
-      const mName = (mat.name || '').toLowerCase();
-      return tokens.some((tok) => mName.includes(tok));
-    });
-
-    if (matchedMats.length === 0 && model.materials.length === 1) {
-      matchedMats = [model.materials[0]];
-    }
-
-    for (const mat of matchedMats) {
-      const ok = await applyImageFileToMaterial(file, mat, model);
-      if (ok) appliedCount++;
-    }
-  }
-
-  if (appliedCount > 0) {
-    model.hasAnyTexture = true;
-    if (detectAnimeShaderMasks(model.group)) {
-      state.useVertexColors = false;
-      syncDisplayControls();
-    }
-    applyMaterialSettingsToModel(model.group);
-    renderMaterialsList(model);
-    showToast(`Applied textures to ${appliedCount} material slot(s)`, 'success');
-  } else {
-    showToast('Click a material slot in the Inspector to assign this texture directly.', 'info');
-  }
-}
-
-textureInput.addEventListener('change', async (e) => {
-  const file = e.target.files && e.target.files[0];
-  const mat = state.pendingTextureMaterial;
-  const model = state.models.find((m) => m.id === state.activeModelId);
-  state.pendingTextureMaterial = null;
-  textureInput.value = '';
-
-  if (!file || !mat || !model) return;
-  const ok = await applyImageFileToMaterial(file, mat, model);
-  if (ok) {
-    model.hasAnyTexture = true;
-    applyMaterialSettingsToModel(model.group);
-    renderMaterialsList(model);
-    showToast(`Applied "${file.name}" to ${mat.name}`, 'success');
-  }
-});
-
-function disposeObject(obj) {
-  if (!obj) return;
-  obj.traverse((child) => {
-    if (child.isMesh) {
-      if (child.geometry) child.geometry.dispose();
-      const mats = Array.isArray(child.material) ? child.material : [child.material];
-      mats.forEach((mat) => {
-        if (!mat) return;
-        for (const key in mat) {
-          const val = mat[key];
-          if (val && typeof val === 'object' && val.isTexture) {
-            val.dispose();
-          }
-        }
-        mat.dispose();
-      });
-    }
-  });
-}
-
-function activateModel(modelId) {
-  const targetModel = state.models.find((m) => m.id === modelId);
-  if (!targetModel) return;
-
-  selectObjectForPosing(null, true);
-  state.manualTracks.clear();
-  state.manualClipIndex = -1;
-  updateScrubberKeyframeMarkers();
-
-  state.models.forEach((m) => {
-    if (m.group.parent === scene) {
-      scene.remove(m.group);
-    }
-  });
-
-  if (state.mixer) {
-    state.mixer.stopAllAction();
-    state.mixer = null;
-    state.activeAction = null;
-  }
-
-  state.activeModelId = targetModel.id;
-  scene.add(targetModel.group);
-
-  state.useVertexColors = !(targetModel.hasShaderMasks && targetModel.hasAnyTexture);
-  syncDisplayControls();
-  applyMaterialSettingsToModel(targetModel.group);
-  renderMaterialsList(targetModel);
-
-  document.getElementById('info-name').textContent = targetModel.name;
-  document.getElementById('info-name').title = targetModel.name;
-  document.getElementById('info-size').textContent = targetModel.sizeLabel;
-  document.getElementById('info-meshes').textContent = targetModel.stats.meshes.toLocaleString();
-  document.getElementById('info-materials').textContent = targetModel.stats.materials.toLocaleString();
-  document.getElementById('info-triangles').textContent = targetModel.stats.triangles.toLocaleString();
-  document.getElementById('info-vertices').textContent = targetModel.stats.vertices.toLocaleString();
-  document.getElementById('info-dimensions').textContent = targetModel.stats.dimensions;
-
-  const headerNameEl = document.getElementById('header-active-name');
-  const headerTrisEl = document.getElementById('header-tris-badge');
-  if (headerNameEl) headerNameEl.textContent = targetModel.name;
-  if (headerTrisEl) {
-    const tris = targetModel.stats.triangles;
-    headerTrisEl.textContent = tris >= 1000 ? `${(tris / 1000).toFixed(1)}k tris` : `${tris} tris`;
-  }
-
-  setupAnimationsForModel(targetModel);
-
-  setCameraPreset('fit', true);
-  renderModelsList();
-}
-
-function removeModel(modelId) {
-  const idx = state.models.findIndex((m) => m.id === modelId);
+  const idx = state.models.findIndex((m) => m.id === id);
   if (idx === -1) return;
-  const model = state.models[idx];
-  if (model.isDefault) return;
+  const [removed] = state.models.splice(idx, 1);
+  const wasActive = state.activeModelId === id;
 
-  if (model.group.parent === scene) {
-    scene.remove(model.group);
-  }
-  disposeObject(model.group);
-  if (model.blobUrls) {
-    model.blobUrls.forEach((u) => URL.revokeObjectURL(u));
-  }
+  if (wasActive) deselectObject();
+  scene.remove(removed.wrapper);
+  removed.mixer.stopAllAction();
 
-  state.models.splice(idx, 1);
-  showToast(`Removed "${model.name}"`, 'info');
-
-  if (state.activeModelId === modelId) {
-    const fallback = state.models[state.models.length - 1];
-    if (fallback) activateModel(fallback.id);
+  if (wasActive) {
+    const next = state.models[Math.min(idx, state.models.length - 1)];
+    setActiveModel(next.id, true);
   } else {
+    if (dom.modelCountBadge) dom.modelCountBadge.textContent = String(state.models.length);
     renderModelsList();
   }
+
+  let restored = false;
+  const finalizeTimer = setTimeout(() => {
+    if (!restored) disposeModel(removed);
+  }, 6500);
+
+  showToast(`Removed ${removed.name}`, 'info', {
+    label: 'Undo',
+    onClick: () => {
+      restored = true;
+      clearTimeout(finalizeTimer);
+      state.models.splice(Math.min(idx, state.models.length), 0, removed);
+      scene.add(removed.wrapper);
+      setActiveModel(removed.id, true);
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Camera Presets & Framing
+// ---------------------------------------------------------------------------
+function fitCameraToModel(model = getActiveModel(), view = 'iso', animate = true) {
+  if (!model) return;
+  setActiveViewPreset(view);
+  model.wrapper.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model.wrapper);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const maxDim = Math.max(size.x, size.y, size.z, 0.5);
+  const fovRad = THREE.MathUtils.degToRad(camera.fov);
+  const dist = (maxDim / (2 * Math.tan(fovRad / 2))) * 1.55;
+
+  const directions = {
+    fit: new THREE.Vector3(0.75, 0.45, 0.95),
+    front: new THREE.Vector3(0, 0.12, 1),
+    right: new THREE.Vector3(1, 0.12, 0),
+    top: new THREE.Vector3(0.001, 1, 0.08),
+    iso: new THREE.Vector3(0.8, 0.52, 0.95),
+  };
+
+  const dir = (directions[view] || directions.iso).clone().normalize();
+  const targetPos = center.clone().addScaledVector(dir, dist);
+  const targetLook = center.clone();
+
+  if (!animate || prefersReducedMotion) {
+    camera.position.copy(targetPos);
+    orbitControls.target.copy(targetLook);
+    orbitControls.update();
+    cameraTween = null;
+    return;
+  }
+
+  cameraTween = {
+    startPos: camera.position.clone(),
+    endPos: targetPos,
+    startTarget: orbitControls.target.clone(),
+    endTarget: targetLook,
+    elapsed: 0,
+    duration: 0.4,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// UI Rendering: Models List & Material Slots
+// ---------------------------------------------------------------------------
+function clearSearch() {
+  state.searchQuery = '';
+  if (dom.searchInput) dom.searchInput.value = '';
+  dom.clearSearchBtn?.classList.add('hidden');
+  dom.clearSearchBtn?.classList.remove('flex');
+  renderModelsList();
+  renderMaterialsList();
+  dom.searchInput?.focus();
+}
+
+function renderEmptyFilterState(container, label) {
+  const wrap = document.createElement('div');
+  wrap.className = 'px-2 py-3 text-center space-y-1.5';
+  const msg = document.createElement('p');
+  msg.className = 'text-[11.5px] text-[var(--ui-muted)]';
+  msg.textContent = label;
+  wrap.appendChild(msg);
+
+  if (state.searchQuery.trim()) {
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'text-[11.5px] font-medium text-[var(--ui-accent)] hover:underline';
+    clearBtn.textContent = 'Clear filter';
+    clearBtn.addEventListener('click', clearSearch);
+    wrap.appendChild(clearBtn);
+  }
+  container.appendChild(wrap);
 }
 
 function renderModelsList() {
-  modelCountBadge.textContent = state.models.length;
-  modelsListEl.innerHTML = '';
-
+  if (!dom.modelsList) return;
   const q = state.searchQuery.trim().toLowerCase();
-  const visibleModels = q
-    ? state.models.filter((m) => m.name.toLowerCase().includes(q))
-    : state.models;
+  dom.modelsList.innerHTML = '';
 
-  if (visibleModels.length === 0) {
-    modelsListEl.innerHTML = `<div class="px-1 py-1 text-xs text-[var(--ui-muted)]">No matching assets.</div>`;
+  const filtered = state.models.filter((m) => !q || m.name.toLowerCase().includes(q));
+  if (filtered.length === 0) {
+    renderEmptyFilterState(dom.modelsList, 'No matching assets');
     return;
   }
 
-  visibleModels.forEach((model) => {
-    const isActive = model.id === state.activeModelId;
-    const item = document.createElement('div');
-    item.className = `group flex items-center justify-between gap-2 rounded-lg px-2 py-2 cursor-pointer border transition ${
+  filtered.forEach((m) => {
+    const isActive = m.id === state.activeModelId;
+    const row = document.createElement('div');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    row.className = `group flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-xs transition border ${
       isActive
-        ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
-        : 'border-transparent hover:bg-[var(--ui-subtle)]'
+        ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-heading)] font-medium'
+        : 'border-transparent hover:bg-[var(--ui-hover)] text-[var(--ui-text)]'
     }`;
 
-    item.innerHTML = `
-      <div class="flex items-center gap-2.5 min-w-0 flex-1">
-        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${
-          isActive
-            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-btn-text)]'
-            : 'border-[var(--ui-divider)] bg-[var(--ui-subtle)] text-[var(--ui-muted)]'
-        }">
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-          </svg>
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-xs font-medium ${isActive ? 'text-[var(--ui-heading)]' : 'text-[var(--ui-text)]'}">${escapeHtml(model.name)}</div>
-          <div class="text-[10px] text-[var(--ui-muted)] font-mono">
-            ${escapeHtml(model.sizeLabel)}${model.animations.length > 0 ? ` · ${model.animations.length} anim` : ''}
-          </div>
-        </div>
-      </div>
-      ${
-        !model.isDefault
-          ? `<button type="button" data-delete-id="${model.id}" title="Remove Asset"
-              class="delete-model-btn icon-btn rounded-md p-1 opacity-70 hover:opacity-100 transition">
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
-            </button>`
-          : `<span class="rounded bg-[var(--ui-hover)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ui-muted)]">Demo</span>`
-      }
-    `;
-
-    item.addEventListener('click', (e) => {
-      if (e.target.closest('.delete-model-btn')) return;
-      activateModel(model.id);
-      if (window.innerWidth < 768) {
-        setModelsPanelOpen(false);
-      }
+    const selectBtn = document.createElement('button');
+    selectBtn.type = 'button';
+    selectBtn.className = 'min-w-0 flex-1 text-left rounded px-1 py-0.5';
+    const title = document.createElement('div');
+    title.className = 'truncate';
+    title.textContent = m.name;
+    const meta = document.createElement('div');
+    meta.className = 'font-mono tabular-nums text-[10.5px] text-[var(--ui-muted)]';
+    meta.textContent = `${formatNumber(m.stats.triangles)} tris · ${m.stats.meshes} mesh`;
+    selectBtn.appendChild(title);
+    selectBtn.appendChild(meta);
+    selectBtn.addEventListener('click', () => {
+      setActiveModel(m.id, true);
+      if (window.innerWidth < MOBILE_BREAKPOINT) closeMobileDrawers();
     });
+    row.appendChild(selectBtn);
 
-    const delBtn = item.querySelector('.delete-model-btn');
-    if (delBtn) {
-      delBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        removeModel(model.id);
-      });
+    if (state.models.length > 1) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.title = `Remove ${m.name}`;
+      del.setAttribute('aria-label', `Remove ${m.name}`);
+      del.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sm leading-none text-[var(--ui-muted)] opacity-75 hover:opacity-100 hover:bg-red-500/15 hover:text-[var(--ui-danger)] transition';
+      del.textContent = '×';
+      del.addEventListener('click', (e) => removeModel(m.id, e));
+      row.appendChild(del);
     }
 
-    modelsListEl.appendChild(item);
+    dom.modelsList.appendChild(row);
   });
 }
 
-function setupAnimationsForModel(model) {
-  const clips = model.animations || [];
-  if (clips.length === 0) {
-    setAnimationBarVisible(false);
+function renderMaterialsList() {
+  if (!dom.materialsList) return;
+  const model = getActiveModel();
+  dom.materialsList.innerHTML = '';
+
+  if (!model) {
+    if (dom.textureStatusBadge) dom.textureStatusBadge.textContent = '0/0 textures';
     return;
   }
 
-  setAnimationBarVisible(true);
-  if (!state.mixer) {
-    state.mixer = new THREE.AnimationMixer(model.group);
-  }
-  state.mixer.timeScale = state.playbackSpeed;
-
-  animClipSelect.innerHTML = '';
-  clips.forEach((clip, idx) => {
-    const opt = document.createElement('option');
-    opt.value = idx;
-    opt.textContent = clip.name || `Animation ${idx + 1}`;
-    animClipSelect.appendChild(opt);
-  });
-
-  playClipAtIndex(0);
-}
-
-function playClipAtIndex(index) {
-  const model = state.models.find((m) => m.id === state.activeModelId);
-  if (!model || !state.mixer || !model.animations[index]) return;
-
-  state.mixer.stopAllAction();
-  const clip = model.animations[index];
-  const action = state.mixer.clipAction(clip);
-  action.reset();
-  action.play();
-  action.paused = !state.isPlaying;
-
-  state.activeAction = action;
-  animScrubber.value = 0;
-  updatePlayPauseUI();
-  updateScrubberKeyframeMarkers();
-}
-
-function updatePlayPauseUI() {
-  if (state.isPlaying) {
-    iconPause.classList.remove('hidden');
-    iconPlay.classList.add('hidden');
-  } else {
-    iconPause.classList.add('hidden');
-    iconPlay.classList.remove('hidden');
-  }
-}
-
-function resolveNearestBone(skinnedMesh, hitPointWorld) {
-  const skeleton = skinnedMesh.skeleton;
-  if (!skeleton || !skeleton.bones || skeleton.bones.length === 0) return skinnedMesh;
-
-  let closestBone = skeleton.bones[0];
-  let minDistSq = Infinity;
-  const boneWorldPos = new THREE.Vector3();
-
-  for (const bone of skeleton.bones) {
-    bone.getWorldPosition(boneWorldPos);
-    const distSq = boneWorldPos.distanceToSquared(hitPointWorld);
-    if (distSq < minDistSq) {
-      minDistSq = distSq;
-      closestBone = bone;
-    }
-  }
-  return closestBone;
-}
-
-function selectObjectForPosing(obj, silent = false) {
-  if (skeletonHelper) {
-    scene.remove(skeletonHelper);
-    skeletonHelper.dispose();
-    skeletonHelper = null;
+  const q = state.searchQuery.trim().toLowerCase();
+  const texturedCount = model.materials.filter((entry) => Boolean(entry.material.map)).length;
+  if (dom.textureStatusBadge) {
+    dom.textureStatusBadge.textContent = `${texturedCount}/${model.materials.length} textures`;
   }
 
-  state.selectedTarget = obj;
+  const filtered = model.materials.filter(
+    (entry) => !q || entry.name.toLowerCase().includes(q) || entry.meshName.toLowerCase().includes(q)
+  );
 
-  if (!obj) {
-    transformControls.detach();
-    animationBar.classList.remove('posing-active');
-    inspectorBadge.classList.remove('posing-badge');
-    inspectorBadge.textContent = 'READY';
-    controls.autoRotate = state.autoRotate;
-    const activeModel = state.models.find((m) => m.id === state.activeModelId);
-    if (activeModel && (!activeModel.animations || activeModel.animations.length === 0)) {
-      setAnimationBarVisible(false);
-    }
-    return;
-  }
-
-  controls.autoRotate = false;
-  transformControls.attach(obj);
-  animationBar.classList.add('posing-active');
-  inspectorBadge.classList.add('posing-badge');
-  inspectorBadge.textContent = obj.isBone ? `BONE: ${obj.name}` : `PART: ${obj.name}`;
-
-  const activeModel = state.models.find((m) => m.id === state.activeModelId);
-  if (obj.isBone && activeModel) {
-    skeletonHelper = new THREE.SkeletonHelper(activeModel.group);
-    scene.add(skeletonHelper);
-  }
-
-  setAnimationBarVisible(true);
-  if (!state.activeAction) {
-    const curTime = parseFloat(animScrubber.value || '0') * state.manualDuration;
-    updateTimecodeUI(curTime, state.manualDuration);
-  }
-
-  if (!silent) {
-    showToast(
-      `Selected "${obj.name}" — [W] Move, [E] Rotate, [S] Scale, [K] Keyframe, [Esc] Done`,
-      'info'
+  if (filtered.length === 0) {
+    renderEmptyFilterState(
+      dom.materialsList,
+      model.materials.length ? 'No matching materials' : 'No materials found'
     );
-  }
-}
-
-function getCurrentTimelineSeconds() {
-  if (state.activeAction) {
-    const clip = state.activeAction.getClip();
-    if (clip && clip.duration > 0) {
-      return Number((state.activeAction.time % clip.duration).toFixed(2));
-    }
-  }
-  return Number((parseFloat(animScrubber.value || '0') * state.manualDuration).toFixed(2));
-}
-
-function recordManualKeyframe() {
-  const obj = state.selectedTarget;
-  const model = state.models.find((m) => m.id === state.activeModelId);
-  if (!obj || !model) {
-    showToast('Click any mesh or bone on the 3D model first to pose and keyframe.', 'info');
     return;
   }
 
-  const time = getCurrentTimelineSeconds();
-  if (time > state.manualDuration) {
-    state.manualDuration = Math.ceil(time);
-  }
+  filtered.forEach((entry) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', `Apply diffuse image texture to ${entry.name}`);
+    btn.className = 'w-full flex items-center justify-between gap-2 rounded-lg border border-[var(--ui-divider)] bg-[var(--ui-subtle)] px-2.5 py-2 text-left hover:bg-[var(--ui-hover)] hover:border-[var(--ui-border)] transition';
 
-  let entry = state.manualTracks.get(obj.uuid);
-  if (!entry) {
-    entry = { object: obj, keyframes: [] };
-    state.manualTracks.set(obj.uuid, entry);
-  }
+    const left = document.createElement('div');
+    left.className = 'flex items-center gap-2 min-w-0';
 
-  const snapshot = {
-    time,
-    pos: obj.position.toArray(),
-    quat: obj.quaternion.toArray(),
-    scale: obj.scale.toArray(),
-  };
+    const swatch = document.createElement('span');
+    swatch.className = 'h-3.5 w-3.5 shrink-0 rounded border border-black/15';
+    swatch.setAttribute('aria-hidden', 'true');
+    const col = entry.material.color ? `#${entry.material.color.getHexString()}` : '#94a3b8';
+    swatch.style.backgroundColor = col;
 
-  const existingIdx = entry.keyframes.findIndex((kf) => Math.abs(kf.time - time) < 0.04);
-  if (existingIdx !== -1) {
-    entry.keyframes[existingIdx] = snapshot;
-  } else {
-    entry.keyframes.push(snapshot);
-    entry.keyframes.sort((a, b) => a.time - b.time);
-  }
+    const label = document.createElement('span');
+    label.className = 'truncate text-[11.5px] font-medium text-[var(--ui-text)]';
+    label.textContent = entry.name.replace(/_/g, ' ');
 
-  rebuildManualAnimationClip(model, time);
-  showToast(`Keyframe saved for "${obj.name}" at ${time.toFixed(2)}s (Ctrl+E to export GLB)`, 'success');
-}
+    left.appendChild(swatch);
+    left.appendChild(label);
 
-function deleteManualKeyframe() {
-  const obj = state.selectedTarget;
-  const model = state.models.find((m) => m.id === state.activeModelId);
-  if (!obj || !model) return;
+    const status = document.createElement('span');
+    const hasTex = Boolean(entry.material.map);
+    status.className = `shrink-0 text-[11px] font-medium ${
+      hasTex ? 'text-[var(--ui-accent)]' : 'text-[var(--ui-muted)]'
+    }`;
+    status.textContent = hasTex ? 'Textured' : 'Add image';
 
-  const entry = state.manualTracks.get(obj.uuid);
-  if (!entry || entry.keyframes.length === 0) return;
-
-  const time = getCurrentTimelineSeconds();
-  const before = entry.keyframes.length;
-  entry.keyframes = entry.keyframes.filter((kf) => Math.abs(kf.time - time) >= 0.08);
-
-  if (entry.keyframes.length !== before) {
-    if (entry.keyframes.length === 0) {
-      state.manualTracks.delete(obj.uuid);
-    }
-    rebuildManualAnimationClip(model, time);
-    showToast(`Deleted keyframe on "${obj.name}" at ${time.toFixed(2)}s`, 'info');
-  }
-}
-
-function rebuildManualAnimationClip(model, seekTime = 0) {
-  const tracks = [];
-  let maxTime = state.manualDuration;
-
-  state.manualTracks.forEach(({ object, keyframes }) => {
-    if (keyframes.length === 0) return;
-    const times = [];
-    const positions = [];
-    const quaternions = [];
-    const scales = [];
-
-    keyframes.forEach((kf) => {
-      times.push(kf.time);
-      positions.push(...kf.pos);
-      quaternions.push(...kf.quat);
-      scales.push(...kf.scale);
-      if (kf.time > maxTime) maxTime = kf.time;
+    btn.appendChild(left);
+    btn.appendChild(status);
+    btn.addEventListener('click', () => {
+      state.pendingTextureMaterial = entry;
+      dom.textureInput.value = '';
+      dom.textureInput.click();
     });
 
-    if (times.length === 1) {
-      const endT = Math.max(maxTime, times[0] + 0.5);
-      times.push(endT);
-      positions.push(...keyframes[0].pos);
-      quaternions.push(...keyframes[0].quat);
-      scales.push(...keyframes[0].scale);
-    }
-
-    const nodeName = object.name;
-    tracks.push(new THREE.VectorKeyframeTrack(`${nodeName}.position`, times, positions));
-    tracks.push(new THREE.QuaternionKeyframeTrack(`${nodeName}.quaternion`, times, quaternions));
-    tracks.push(new THREE.VectorKeyframeTrack(`${nodeName}.scale`, times, scales));
+    dom.materialsList.appendChild(btn);
   });
-
-  if (!state.mixer) {
-    state.mixer = new THREE.AnimationMixer(model.group);
-    state.mixer.timeScale = state.playbackSpeed;
-  }
-
-  if (tracks.length === 0) {
-    if (state.manualClipIndex !== -1) {
-      model.animations.splice(state.manualClipIndex, 1);
-      state.manualClipIndex = -1;
-      setupAnimationsForModel(model);
-      renderModelsList();
-    }
-    updateScrubberKeyframeMarkers();
-    return;
-  }
-
-  const manualClip = new THREE.AnimationClip('Manual Animation', maxTime, tracks);
-  if (state.manualClipIndex === -1) {
-    model.animations.push(manualClip);
-    state.manualClipIndex = model.animations.length - 1;
-  } else {
-    model.animations[state.manualClipIndex] = manualClip;
-  }
-
-  animClipSelect.innerHTML = '';
-  model.animations.forEach((clip, idx) => {
-    const opt = document.createElement('option');
-    opt.value = idx;
-    opt.textContent = clip.name || `Animation ${idx + 1}`;
-    animClipSelect.appendChild(opt);
-  });
-  animClipSelect.value = String(state.manualClipIndex);
-
-  state.isPlaying = false;
-  playClipAtIndex(state.manualClipIndex);
-  if (state.activeAction) {
-    state.activeAction.time = Math.min(seekTime, maxTime);
-    state.mixer.update(0);
-    animScrubber.value = (state.activeAction.time / maxTime).toFixed(4);
-    updateTimecodeUI(state.activeAction.time, maxTime);
-  }
-
-  updateScrubberKeyframeMarkers();
-  renderModelsList();
 }
 
-function updateScrubberKeyframeMarkers() {
-  const allTimes = new Set();
-  state.manualTracks.forEach(({ keyframes }) => {
-    keyframes.forEach((kf) => allTimes.add(kf.time));
-  });
-
-  if (allTimes.size === 0) {
-    animScrubber.classList.remove('has-manual-keys');
-    animScrubber.style.removeProperty('--kf-track');
-    return;
-  }
-
-  const duration = state.activeAction ? state.activeAction.getClip().duration : state.manualDuration;
-  const stops = ['var(--ui-track) 0%'];
-  const sorted = Array.from(allTimes).sort((a, b) => a - b);
-
-  sorted.forEach((t) => {
-    const pct = Math.max(0, Math.min(100, (t / (duration || 1)) * 100));
-    const start = Math.max(0, pct - 0.8).toFixed(2);
-    const end = Math.min(100, pct + 0.8).toFixed(2);
-    stops.push(`var(--ui-track) ${start}%`);
-    stops.push(`var(--ui-accent) ${start}%`);
-    stops.push(`var(--ui-accent) ${end}%`);
-    stops.push(`var(--ui-track) ${end}%`);
-  });
-  stops.push('var(--ui-track) 100%');
-
-  animScrubber.classList.add('has-manual-keys');
-  animScrubber.style.setProperty('--kf-track', `linear-gradient(90deg, ${stops.join(', ')})`);
-}
-
-function resetSelectedPose() {
-  const obj = state.selectedTarget;
-  if (!obj) return;
-  const rest = state.restPoses.get(obj);
-  if (rest) {
-    obj.position.copy(rest.pos);
-    obj.quaternion.copy(rest.quat);
-    obj.scale.copy(rest.scale);
-    showToast(`Reset pose for "${obj.name}"`, 'info');
-  }
-}
-
-function exportAnimatedGLB() {
-  const model = state.models.find((m) => m.id === state.activeModelId);
-  if (!model) return;
-
-  const prevSelected = state.selectedTarget;
-  if (prevSelected) transformControls.detach();
-
-  setLoading(true, 'Exporting animated .GLB...');
-  const exporter = new GLTFExporter();
-  exporter.parse(
-    model.group,
-    (result) => {
-      setLoading(false);
-      if (prevSelected) transformControls.attach(prevSelected);
-
-      const blob = new Blob([result], { type: 'model/gltf-binary' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const baseName = model.name.replace(/\.(glb|gltf)$/i, '');
-      link.href = url;
-      link.download = `${baseName}_animated.glb`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      showToast(`Exported "${baseName}_animated.glb"`, 'success');
+function applyTextureFileToMaterial(file, entry) {
+  const model = getActiveModel();
+  if (!model || !file || !entry) return;
+  const url = URL.createObjectURL(file);
+  retainBlobUrls([url]);
+  model.objectUrls.push(url);
+  const loader = new THREE.TextureLoader();
+  loader.load(
+    url,
+    (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false;
+      tex.needsUpdate = true;
+      entry.material.map?.dispose?.();
+      entry.material.map = tex;
+      if (entry.material.color) entry.material.color.setHex(0xffffff);
+      entry.material.needsUpdate = true;
+      renderMaterialsList();
+      showToast(`Applied ${file.name} to ${entry.name.replace(/_/g, ' ')}`, 'success');
     },
-    (error) => {
-      console.error('GLB Export Error:', error);
-      setLoading(false);
-      if (prevSelected) transformControls.attach(prevSelected);
-      showToast('Failed to export GLB file.', 'error');
-    },
-    { binary: true, animations: model.animations }
+    undefined,
+    () => showToast(`Could not read texture ${file.name}`, 'error')
   );
 }
 
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || state.isDraggingGizmo) return;
-  pointerDownPos.set(e.clientX, e.clientY);
-  pointerDownTime = performance.now();
-});
-
-canvas.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch' || state.isDraggingGizmo || state.isOrbiting) return;
-  const activeModel = state.models.find((m) => m.id === state.activeModelId);
-  if (!activeModel) return;
-
-  const rect = canvas.getBoundingClientRect();
-  pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointerNdc, camera);
-  const hits = raycaster.intersectObject(activeModel.group, true);
-  canvas.classList.toggle('can-select', hits.length > 0);
-});
-
-canvas.addEventListener('pointerup', (e) => {
-  if (e.button !== 0 || state.isDraggingGizmo) return;
-  const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-  const elapsed = performance.now() - pointerDownTime;
-  const maxTapDist = e.pointerType === 'touch' ? 12 : 5;
-  if (moveDist > maxTapDist || elapsed > 380) return;
-
-  const activeModel = state.models.find((m) => m.id === state.activeModelId);
-  if (!activeModel) return;
-
-  const rect = canvas.getBoundingClientRect();
-  pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-  raycaster.setFromCamera(pointerNdc, camera);
-  const hits = raycaster.intersectObject(activeModel.group, true);
-
-  if (hits.length > 0) {
-    const hit = hits[0];
-    const targetObj = hit.object.isSkinnedMesh
-      ? resolveNearestBone(hit.object, hit.point)
-      : hit.object;
-    selectObjectForPosing(targetObj);
-  } else if (state.selectedTarget) {
-    selectObjectForPosing(null);
-  }
-});
-
-animPlayBtn.addEventListener('click', () => {
-  if (!state.activeAction) return;
-  state.isPlaying = !state.isPlaying;
-  state.activeAction.paused = !state.isPlaying;
-  updatePlayPauseUI();
-});
-
-animClipSelect.addEventListener('change', (e) => {
-  playClipAtIndex(Number(e.target.value));
-});
-
-animScrubber.addEventListener('input', (e) => {
-  state.isScrubbing = true;
-  const ratio = parseFloat(e.target.value);
-  if (state.activeAction && state.mixer) {
-    const clip = state.activeAction.getClip();
-    state.activeAction.time = ratio * clip.duration;
-    state.mixer.update(0);
-    updateTimecodeUI(state.activeAction.time, clip.duration);
-  } else {
-    updateTimecodeUI(ratio * state.manualDuration, state.manualDuration);
-  }
-});
-
-animScrubber.addEventListener('change', () => {
-  state.isScrubbing = false;
-});
-
-document.querySelectorAll('.anim-speed-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const speed = parseFloat(btn.dataset.speed);
-    state.playbackSpeed = speed;
-    if (state.mixer) {
-      state.mixer.timeScale = speed;
-    }
-    document.querySelectorAll('.anim-speed-btn').forEach((b) => {
-      const active = parseFloat(b.dataset.speed) === speed;
-      b.className = active
-        ? 'anim-speed-btn rounded-md bg-[var(--ui-accent)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--ui-btn-text)] transition'
-        : 'anim-speed-btn rounded-md px-2 py-1 font-mono text-[11px] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition';
-    });
-  });
-});
-
-function updateTimecodeUI(current, total) {
-  animTimecode.textContent = `${current.toFixed(1)}s / ${total.toFixed(1)}s`;
-}
-
-async function handleUploadedFiles(fileList) {
+// ---------------------------------------------------------------------------
+// File Loading (GLB / GLTF + .bin + External Textures)
+// ---------------------------------------------------------------------------
+async function handleFiles(fileList) {
   const files = Array.from(fileList || []);
   if (files.length === 0) return;
 
   const modelFiles = files.filter((f) => /\.(glb|gltf)$/i.test(f.name));
-  const imageFiles = files.filter((f) => /^image\//i.test(f.type) || /\.(png|jpe?g|webp|tga)$/i.test(f.name));
+  const imageFiles = files.filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(f.name));
 
-  if (modelFiles.length === 0) {
-    if (imageFiles.length > 0) {
-      await applyTextureFilesToActiveModel(imageFiles);
+  if (modelFiles.length === 0 && imageFiles.length > 0) {
+    const active = getActiveModel();
+    if (!active || active.materials.length === 0) {
+      showToast('Load a 3D model before dropping textures.', 'info');
       return;
     }
-    showToast('Unsupported file format. Upload .glb, .gltf, or .png/.jpg textures.', 'error');
+    imageFiles.forEach((img, idx) => {
+      const targetMat = active.materials[idx % active.materials.length];
+      applyTextureFileToMaterial(img, targetMat);
+    });
     return;
   }
 
-  const resourceMap = new Map();
-  const blobUrls = [];
+  if (modelFiles.length === 0) {
+    showToast('Unsupported file. Choose .glb, .gltf, or PNG/JPG texture files.', 'error');
+    return;
+  }
+
+  const urlMap = new Map();
+  const createdUrls = [];
   files.forEach((f) => {
-    const url = URL.createObjectURL(f);
-    blobUrls.push(url);
-    resourceMap.set(f.name, url);
+    const u = URL.createObjectURL(f);
+    createdUrls.push(u);
+    urlMap.set(f.name.toLowerCase(), u);
+    const stripped = f.name.replace(/^.*\//, '').toLowerCase();
+    urlMap.set(stripped, u);
   });
 
-  for (const file of modelFiles) {
-    await loadSingleModelFile(file, resourceMap, blobUrls);
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((requestedUrl) => {
+    if (requestedUrl.startsWith('blob:') || requestedUrl.startsWith('data:')) {
+      return requestedUrl;
+    }
+    const clean = decodeURIComponent(requestedUrl.split('?')[0].split('/').pop() || '').toLowerCase();
+    return urlMap.get(clean) || requestedUrl;
+  });
+
+  const loader = new GLTFLoader(manager);
+  loader.setDRACOLoader(dracoLoader);
+
+  for (const modelFile of modelFiles) {
+    showLoading(`Loading ${modelFile.name}...`);
+    try {
+      const modelUrl = urlMap.get(modelFile.name.toLowerCase());
+      const gltf = await loader.loadAsync(modelUrl);
+      const cleanTitle = modelFile.name.replace(/\.(glb|gltf)$/i, '');
+      registerModel({
+        name: cleanTitle,
+        fileSize: modelFile.size,
+        root: gltf.scene || gltf.scenes[0],
+        animations: gltf.animations || [],
+        objectUrls: createdUrls,
+      });
+      showToast(`Loaded ${modelFile.name}`, 'success');
+    } catch (err) {
+      console.error('Failed to load model:', err);
+      showToast(`Could not parse ${modelFile.name}. Check that any companion .bin or texture files are included.`, 'error');
+    } finally {
+      hideLoading();
+    }
   }
 }
 
-function loadSingleModelFile(file, resourceMap, sharedBlobUrls) {
-  return new Promise((resolve) => {
-    setLoading(true, `Loading ${file.name}...`);
+// ---------------------------------------------------------------------------
+// Animation Timeline & Playback
+// ---------------------------------------------------------------------------
+function setupModelAnimations(model) {
+  if (!model || !dom.animBar || !dom.animClipSelect) return;
 
-    const manager = new THREE.LoadingManager();
-    manager.setURLModifier((url) => {
-      const cleanName = decodeURIComponent(url.split('/').pop().split('?')[0]);
-      if (resourceMap.has(cleanName)) {
-        return resourceMap.get(cleanName);
-      }
-      return url;
+  model.mixer.stopAllAction();
+  model.activeAction = null;
+
+  const clips = model.animations;
+  dom.animClipSelect.innerHTML = '';
+
+  if (clips.length === 0) {
+    dom.animBar.classList.add('hidden');
+    updateKeyframeTrackVisuals(model);
+    return;
+  }
+
+  dom.animBar.classList.remove('hidden');
+  clips.forEach((clip, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = clip.name || `Clip ${idx + 1}`;
+    dom.animClipSelect.appendChild(opt);
+  });
+
+  const index = Math.max(0, Math.min(model.activeClipIndex, clips.length - 1));
+  model.activeClipIndex = index;
+  dom.animClipSelect.value = String(index);
+  playClipAtIndex(model, index);
+  updateKeyframeTrackVisuals(model);
+}
+
+function playClipAtIndex(model, index) {
+  if (!model || index < 0 || index >= model.animations.length) return;
+  model.mixer.stopAllAction();
+  const clip = model.animations[index];
+  const action = model.mixer.clipAction(clip);
+  action.reset();
+  action.setEffectiveTimeScale(state.playbackSpeed);
+  action.paused = !state.isPlaying;
+  action.play();
+  model.activeAction = action;
+  model.activeClipIndex = index;
+
+  if (dom.animScrubber) {
+    dom.animScrubber.max = String(Math.max(clip.duration, 0.01));
+    dom.animScrubber.value = '0';
+  }
+  updateTimecodeDisplay(0, clip.duration);
+  syncPlayIcons();
+}
+
+function syncPlayIcons() {
+  if (!dom.iconPlay || !dom.iconPause) return;
+  dom.iconPause.classList.toggle('hidden', !state.isPlaying);
+  dom.iconPlay.classList.toggle('hidden', state.isPlaying);
+  dom.animPlayBtn?.setAttribute('aria-label', state.isPlaying ? 'Pause animation' : 'Play animation');
+}
+
+function togglePlayPause() {
+  const model = getActiveModel();
+  if (!model || !model.activeAction) return;
+  state.isPlaying = !state.isPlaying;
+  model.activeAction.paused = !state.isPlaying;
+  syncPlayIcons();
+}
+
+function setPlaybackSpeed(speed) {
+  state.playbackSpeed = Number(speed) || 1;
+  const model = getActiveModel();
+  if (model?.activeAction) {
+    model.activeAction.setEffectiveTimeScale(state.playbackSpeed);
+  }
+  document.querySelectorAll('.anim-speed-btn').forEach((btn) => {
+    const active = Number(btn.dataset.speed) === state.playbackSpeed;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.classList.toggle('bg-[var(--ui-accent)]', active);
+    btn.classList.toggle('text-[var(--ui-btn-text)]', active);
+    btn.classList.toggle('font-semibold', active);
+    btn.classList.toggle('text-[var(--ui-muted)]', !active);
+  });
+}
+
+function updateTimecodeDisplay(current, duration) {
+  if (!dom.animTimecode) return;
+  dom.animTimecode.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Interactive Mesh & Bone Posing + Keyframe Editor
+// ---------------------------------------------------------------------------
+function syncPosingToolbar() {
+  const obj = state.selectedObject;
+  if (!dom.posingToolbar) return;
+  if (!obj) {
+    dom.posingToolbar.classList.add('hidden');
+    dom.viewportHint?.classList.remove('md:hidden');
+    return;
+  }
+  dom.posingToolbar.classList.remove('hidden');
+  dom.viewportHint?.classList.add('md:hidden');
+  if (dom.posingTargetLabel) dom.posingTargetLabel.textContent = getObjectLabel(obj);
+  if (dom.poseSpaceBtn) {
+    dom.poseSpaceBtn.textContent = state.gizmoSpace === 'local' ? 'Local' : 'World';
+  }
+  document.querySelectorAll('.pose-mode-btn').forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.gizmoMode === state.gizmoMode ? 'true' : 'false');
+  });
+}
+
+function setGizmoMode(mode) {
+  state.gizmoMode = mode;
+  transformControls.setMode(mode);
+  syncPosingToolbar();
+  if (state.selectedObject) {
+    const label = mode === 'translate' ? 'Move' : mode === 'scale' ? 'Scale' : 'Rotate';
+    setInspectorBadge(`${label}: ${getObjectLabel(state.selectedObject)}`, true);
+  }
+}
+
+function toggleGizmoSpace() {
+  state.gizmoSpace = state.gizmoSpace === 'local' ? 'world' : 'local';
+  transformControls.setSpace(state.gizmoSpace);
+  syncPosingToolbar();
+}
+
+function selectObject(obj) {
+  const model = getActiveModel();
+  if (!model || !obj) return;
+
+  deselectObject();
+  state.selectedObject = obj;
+  transformControls.attach(obj);
+  transformControls.setMode(state.gizmoMode);
+  transformControls.setSpace(state.gizmoSpace);
+
+  if (obj.isBone) {
+    state.skeletonHelper = new THREE.SkeletonHelper(model.root);
+    scene.add(state.skeletonHelper);
+  }
+
+  dom.animBar?.classList.add('posing-active');
+  setInspectorBadge(`Selected: ${getObjectLabel(obj)}`, true);
+  orbitControls.autoRotate = false;
+  syncPosingToolbar();
+}
+
+function deselectObject() {
+  state.selectedObject = null;
+  state.dragStartTransform = null;
+  transformControls.detach();
+  if (state.skeletonHelper) {
+    scene.remove(state.skeletonHelper);
+    state.skeletonHelper.dispose?.();
+    state.skeletonHelper = null;
+  }
+  dom.animBar?.classList.remove('posing-active');
+  setInspectorBadge('Ready', false);
+  orbitControls.autoRotate = state.autoRotate;
+  syncPosingToolbar();
+}
+
+function findNearestBone(skinnedMesh, hitPoint) {
+  const bones = skinnedMesh?.skeleton?.bones;
+  if (!bones || bones.length === 0) return null;
+  const worldPos = new THREE.Vector3();
+  let bestBone = null;
+  let bestDist = Infinity;
+  bones.forEach((bone) => {
+    bone.getWorldPosition(worldPos);
+    const dist = worldPos.distanceTo(hitPoint);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestBone = bone;
+    }
+  });
+  return bestBone;
+}
+
+function resetSelectedPose() {
+  const model = getActiveModel();
+  const obj = state.selectedObject;
+  if (!model || !obj) {
+    showToast('Select a mesh or bone first to reset its pose.', 'info');
+    return;
+  }
+  const rest = model.restTransforms.get(obj.uuid);
+  if (rest) {
+    const before = cloneTransform(obj);
+    if (!transformsEqual(before, rest)) {
+      applyTransform(obj, rest);
+      pushHistory({
+        type: 'transform',
+        modelId: model.id,
+        objectName: obj.name,
+        before,
+        after: rest,
+      });
+      showToast(`Reset pose for ${getObjectLabel(obj)}`, 'info');
+    }
+  }
+}
+
+function getCurrentTimelineTime(model) {
+  if (!model) return 0;
+  if (model.activeAction) {
+    const clip = model.animations[model.activeClipIndex];
+    if (clip && clip.duration > 0) {
+      return Number(dom.animScrubber?.value || model.activeAction.time % clip.duration);
+    }
+  }
+  return 0;
+}
+
+function rebuildCustomClip(model) {
+  const tracks = [];
+  let maxTime = CUSTOM_CLIP_DURATION;
+
+  model.customKeyframes.forEach((frames, targetName) => {
+    if (!frames || frames.length === 0) return;
+    const sorted = [...frames].sort((a, b) => a.time - b.time);
+    const times = [];
+    const posVals = [];
+    const quatVals = [];
+    const scaleVals = [];
+
+    sorted.forEach((kf) => {
+      times.push(kf.time);
+      posVals.push(...kf.pos);
+      quatVals.push(...kf.quat);
+      scaleVals.push(...kf.scale);
+      if (kf.time > maxTime) maxTime = kf.time;
     });
 
-    const loader = new GLTFLoader(manager);
-    loader.setDRACOLoader(dracoLoader);
+    if (times.length === 1) {
+      const tEnd = Math.max(maxTime, times[0] + 0.1);
+      times.push(tEnd);
+      posVals.push(...sorted[0].pos);
+      quatVals.push(...sorted[0].quat);
+      scaleVals.push(...sorted[0].scale);
+    }
 
-    const mainUrl = resourceMap.get(file.name) || URL.createObjectURL(file);
-
-    loader.load(
-      mainUrl,
-      async (gltf) => {
-        try {
-          await recoverEmbeddedTextures(gltf, gltf.scene);
-          const { wrapper, normalizedHeight, hasShaderMasks, hasAnyTexture, materials, stats } = normalizeAndInspectModel(gltf.scene);
-          const newModel = {
-            id: `model-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            name: file.name,
-            sizeLabel: formatBytes(file.size),
-            group: wrapper,
-            normalizedHeight,
-            hasShaderMasks,
-            hasAnyTexture,
-            materials,
-            animations: gltf.animations || [],
-            stats,
-            isDefault: false,
-            blobUrls: sharedBlobUrls,
-          };
-
-          state.models.push(newModel);
-          activateModel(newModel.id);
-          setLoading(false);
-
-          if (!hasAnyTexture) {
-            showToast(
-              `Loaded "${file.name}" (no embedded textures — drop .PNG textures onto viewport to apply)`,
-              'info'
-            );
-          } else {
-            showToast(`Loaded "${file.name}"`, 'success');
-          }
-        } catch (err) {
-          console.error(err);
-          setLoading(false);
-          showToast(`Failed to process "${file.name}".`, 'error');
-        }
-        resolve();
-      },
-      undefined,
-      (error) => {
-        console.error('GLTF Load Error:', error);
-        setLoading(false);
-        const isGltf = /\.gltf$/i.test(file.name);
-        showToast(
-          isGltf
-            ? `Could not load "${file.name}". If it references external .bin/textures, drop all files together or use a self-contained .glb.`
-            : `Failed to parse "${file.name}". Ensure it is a valid GLB file.`,
-          'error'
-        );
-        resolve();
-      }
-    );
+    tracks.push(new THREE.VectorKeyframeTrack(`${targetName}.position`, times, posVals));
+    tracks.push(new THREE.QuaternionKeyframeTrack(`${targetName}.quaternion`, times, quatVals));
+    tracks.push(new THREE.VectorKeyframeTrack(`${targetName}.scale`, times, scaleVals));
   });
-}
 
-document.getElementById('upload-btn').addEventListener('click', () => fileInput.click());
-document.getElementById('panel-upload-btn').addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', (e) => {
-  handleUploadedFiles(e.target.files);
-  fileInput.value = '';
-});
-
-document.getElementById('header-export-btn').addEventListener('click', exportAnimatedGLB);
-document.getElementById('sidebar-export-btn').addEventListener('click', exportAnimatedGLB);
-document.getElementById('header-fit-btn').addEventListener('click', () => setCameraPreset('fit', true));
-document.getElementById('sidebar-keyframe-btn').addEventListener('click', recordManualKeyframe);
-document.getElementById('sidebar-reset-pose-btn').addEventListener('click', resetSelectedPose);
-
-const searchForm = document.getElementById('header-search-form');
-const searchInput = document.getElementById('header-search-input');
-
-searchInput.addEventListener('input', (e) => {
-  state.searchQuery = e.target.value;
-  renderModelsList();
-  const activeModel = state.models.find((m) => m.id === state.activeModelId);
-  if (activeModel) renderMaterialsList(activeModel);
-});
-
-searchForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const q = state.searchQuery.trim().toLowerCase();
-  if (!q) return;
-
-  if (['fit', 'front', 'right', 'top', 'iso'].includes(q)) {
-    setCameraPreset(q, true);
-    showToast(`Camera switched to ${q} view`, 'info');
+  const existingIdx = model.animations.findIndex((c) => c.name === CUSTOM_CLIP_NAME);
+  if (tracks.length === 0) {
+    if (existingIdx !== -1) {
+      model.animations.splice(existingIdx, 1);
+      model.activeClipIndex = model.animations.length > 0 ? 0 : -1;
+      setupModelAnimations(model);
+    }
     return;
   }
 
-  const matchedModel = state.models.find((m) => m.name.toLowerCase().includes(q));
-  if (matchedModel && matchedModel.id !== state.activeModelId) {
-    activateModel(matchedModel.id);
-    showToast(`Switched to "${matchedModel.name}"`, 'info');
+  const clip = new THREE.AnimationClip(CUSTOM_CLIP_NAME, maxTime, tracks);
+  if (existingIdx !== -1) {
+    model.animations[existingIdx] = clip;
+    model.activeClipIndex = existingIdx;
   } else {
-    setModelsPanelOpen(true);
-    setStudioPanelOpen(true);
+    model.animations.push(clip);
+    model.activeClipIndex = model.animations.length - 1;
+  }
+
+  const prevTime = Number(dom.animScrubber?.value || 0);
+  setupModelAnimations(model);
+  if (model.activeAction) {
+    model.activeAction.time = Math.min(prevTime, clip.duration);
+    if (dom.animScrubber) dom.animScrubber.value = String(model.activeAction.time);
+    updateTimecodeDisplay(model.activeAction.time, clip.duration);
+  }
+}
+
+function recordKeyframe() {
+  const model = getActiveModel();
+  const obj = state.selectedObject;
+  if (!model || !obj) {
+    showToast('Click a mesh or bone first, then press K to record a keyframe.', 'info');
+    return;
+  }
+
+  if (state.isPlaying && model.activeAction) {
+    state.isPlaying = false;
+    model.activeAction.paused = true;
+    syncPlayIcons();
+  }
+
+  const before = cloneKeyframesMap(model.customKeyframes);
+  const time = Number(getCurrentTimelineTime(model).toFixed(3));
+  const targetName = obj.name;
+  const list = model.customKeyframes.get(targetName) || [];
+  const snapshot = {
+    time,
+    ...cloneTransform(obj),
+  };
+
+  const matchIdx = list.findIndex((k) => Math.abs(k.time - time) <= KEY_MATCH_EPS);
+  if (matchIdx !== -1) {
+    list[matchIdx] = snapshot;
+  } else {
+    list.push(snapshot);
+  }
+  model.customKeyframes.set(targetName, list);
+  pushHistory({
+    type: 'keyframes',
+    modelId: model.id,
+    before,
+    after: cloneKeyframesMap(model.customKeyframes),
+  });
+  rebuildCustomClip(model);
+  showToast(`Saved keyframe for ${getObjectLabel(obj)} at ${formatTime(time)}`, 'success');
+}
+
+function deleteKeyframeAtCurrentTime() {
+  const model = getActiveModel();
+  const obj = state.selectedObject;
+  if (!model || !obj) return;
+  const list = model.customKeyframes.get(obj.name);
+  if (!list || list.length === 0) return;
+
+  const time = getCurrentTimelineTime(model);
+  const idx = list.findIndex((k) => Math.abs(k.time - time) <= KEY_MATCH_EPS * 1.5);
+  if (idx === -1) {
+    showToast('No custom keyframe near the current timeline position.', 'info');
+    return;
+  }
+
+  const before = cloneKeyframesMap(model.customKeyframes);
+  list.splice(idx, 1);
+  if (list.length === 0) {
+    model.customKeyframes.delete(obj.name);
+  } else {
+    model.customKeyframes.set(obj.name, list);
+  }
+  pushHistory({
+    type: 'keyframes',
+    modelId: model.id,
+    before,
+    after: cloneKeyframesMap(model.customKeyframes),
+  });
+  rebuildCustomClip(model);
+  showToast(`Deleted keyframe at ${formatTime(time)}`, 'info', {
+    label: 'Undo',
+    onClick: () => undo(),
+  });
+}
+
+function updateKeyframeTrackVisuals(model) {
+  if (!dom.animScrubber) return;
+  const times = new Set();
+  let duration = CUSTOM_CLIP_DURATION;
+
+  if (model) {
+    const activeClip = model.animations[model.activeClipIndex];
+    if (activeClip) duration = Math.max(activeClip.duration, 0.01);
+    model.customKeyframes.forEach((list) => list.forEach((kf) => times.add(kf.time)));
+  }
+
+  if (times.size === 0) {
+    dom.animScrubber.classList.remove('has-manual-keys');
+    dom.animScrubber.style.removeProperty('--kf-track');
+    return;
+  }
+
+  const stops = ['var(--ui-track) 0%'];
+  Array.from(times)
+    .sort((a, b) => a - b)
+    .forEach((t) => {
+      const pct = THREE.MathUtils.clamp((t / duration) * 100, 0, 100);
+      const start = Math.max(0, pct - 0.8);
+      const end = Math.min(100, pct + 0.8);
+      stops.push(`var(--ui-track) ${start.toFixed(2)}%`);
+      stops.push(`var(--ui-accent) ${start.toFixed(2)}%`);
+      stops.push(`var(--ui-accent) ${end.toFixed(2)}%`);
+      stops.push(`var(--ui-track) ${end.toFixed(2)}%`);
+    });
+  stops.push('var(--ui-track) 100%');
+
+  dom.animScrubber.classList.add('has-manual-keys');
+  dom.animScrubber.style.setProperty('--kf-track', `linear-gradient(to right, ${stops.join(', ')})`);
+}
+
+// ---------------------------------------------------------------------------
+// GLB Export
+// ---------------------------------------------------------------------------
+function exportActiveGLB() {
+  const model = getActiveModel();
+  if (!model) return;
+
+  showLoading(`Exporting ${model.name}.glb...`);
+  deselectObject();
+
+  gltfExporter.parse(
+    model.root,
+    (result) => {
+      hideLoading();
+      if (!(result instanceof ArrayBuffer)) {
+        showToast('Unexpected export format received.', 'error');
+        return;
+      }
+      const blob = new Blob([result], { type: 'model/gltf-binary' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${sanitizeFileName(model.name)}.glb`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast(`Exported ${sanitizeFileName(model.name)}.glb`, 'success');
+    },
+    (error) => {
+      hideLoading();
+      console.error('Export failed:', error);
+      showToast('Failed to export GLB file.', 'error');
+    },
+    {
+      binary: true,
+      animations: model.animations,
+    }
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Raycasting & Pointer Interactions
+// ---------------------------------------------------------------------------
+let pointerDownPos = { x: 0, y: 0 };
+
+function updatePointerNDC(clientX, clientY) {
+  const rect = dom.canvas.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+dom.canvas?.addEventListener('pointerdown', (e) => {
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+});
+
+dom.canvas?.addEventListener('pointermove', (e) => {
+  if (transformControls.dragging || !getActiveModel()) return;
+  updatePointerNDC(e.clientX, e.clientY);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObject(getActiveModel().root, true);
+  dom.canvas.classList.toggle('can-select', hits.length > 0);
+});
+
+dom.canvas?.addEventListener('pointerup', (e) => {
+  if (e.button !== 0 || transformControls.dragging) return;
+  const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  if (dist > 5) return;
+
+  const model = getActiveModel();
+  if (!model) return;
+
+  updatePointerNDC(e.clientX, e.clientY);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObject(model.root, true);
+
+  if (hits.length === 0) {
+    if (state.selectedObject) deselectObject();
+    return;
+  }
+
+  const hit = hits[0];
+  if (hit.object.isSkinnedMesh && hit.object.skeleton?.bones?.length) {
+    const bone = findNearestBone(hit.object, hit.point);
+    if (bone) {
+      selectObject(bone);
+      showToast(`Selected bone: ${getObjectLabel(bone)}`, 'info');
+      return;
+    }
+  }
+  selectObject(hit.object);
+  showToast(`Selected ${getObjectLabel(hit.object)}`, 'info');
+});
+
+// ---------------------------------------------------------------------------
+// Drawers, Mobile Scrim & Shortcuts Modal
+// ---------------------------------------------------------------------------
+function syncDrawerBackdrop() {
+  if (!dom.drawerBackdrop) return;
+  const isMobile = window.innerWidth < MOBILE_BREAKPOINT;
+  const leftOpen = dom.modelsPanel && !dom.modelsPanel.classList.contains('hidden');
+  const rightOpen = dom.studioPanel && !dom.studioPanel.classList.contains('hidden');
+  dom.drawerBackdrop.classList.toggle('hidden', !(isMobile && (leftOpen || rightOpen)));
+}
+
+function closeMobileDrawers() {
+  if (window.innerWidth >= MOBILE_BREAKPOINT) return false;
+  let closed = false;
+  if (dom.modelsPanel && !dom.modelsPanel.classList.contains('hidden')) {
+    toggleModelsPanel(false);
+    closed = true;
+  }
+  if (dom.studioPanel && !dom.studioPanel.classList.contains('hidden')) {
+    toggleStudioPanel(false);
+    closed = true;
+  }
+  return closed;
+}
+
+function toggleModelsPanel(force) {
+  if (!dom.modelsPanel) return;
+  const isHidden = dom.modelsPanel.classList.contains('hidden');
+  const show = typeof force === 'boolean' ? force : isHidden;
+  dom.modelsPanel.classList.toggle('hidden', !show);
+  dom.restoreModelsBtn?.classList.toggle('hidden', show);
+  dom.toggleModelsBtn?.setAttribute('aria-expanded', show ? 'true' : 'false');
+  if (show && window.innerWidth < MOBILE_BREAKPOINT) {
+    dom.studioPanel?.classList.add('hidden');
+    dom.toggleStudioBtn?.setAttribute('aria-expanded', 'false');
+  }
+  syncDrawerBackdrop();
+  resizeViewport();
+}
+
+function toggleStudioPanel(force) {
+  if (!dom.studioPanel) return;
+  const isHidden = dom.studioPanel.classList.contains('hidden');
+  const show = typeof force === 'boolean' ? force : isHidden;
+  dom.studioPanel.classList.toggle('hidden', !show);
+  dom.toggleStudioBtn?.setAttribute('aria-expanded', show ? 'true' : 'false');
+  if (show && window.innerWidth < MOBILE_BREAKPOINT) {
+    dom.modelsPanel?.classList.add('hidden');
+    dom.restoreModelsBtn?.classList.remove('hidden');
+    dom.toggleModelsBtn?.setAttribute('aria-expanded', 'false');
+  }
+  syncDrawerBackdrop();
+  resizeViewport();
+}
+
+function openShortcutsModal(triggerEl) {
+  if (!dom.shortcutsModal) return;
+  state.lastModalTrigger = triggerEl || document.activeElement;
+  dom.shortcutsModal.classList.remove('hidden');
+  dom.closeShortcutsBtn?.focus();
+}
+
+function closeShortcutsModal() {
+  if (!dom.shortcutsModal || dom.shortcutsModal.classList.contains('hidden')) return false;
+  dom.shortcutsModal.classList.add('hidden');
+  state.lastModalTrigger?.focus?.();
+  state.lastModalTrigger = null;
+  return true;
+}
+
+dom.drawerBackdrop?.addEventListener('click', closeMobileDrawers);
+dom.toggleModelsBtn?.addEventListener('click', () => toggleModelsPanel());
+dom.closeModelsBtn?.addEventListener('click', () => toggleModelsPanel(false));
+dom.restoreModelsBtn?.addEventListener('click', () => toggleModelsPanel(true));
+dom.toggleStudioBtn?.addEventListener('click', () => toggleStudioPanel());
+dom.closeStudioBtn?.addEventListener('click', () => toggleStudioPanel(false));
+dom.headerStatsPill?.addEventListener('click', () => toggleStudioPanel(true));
+
+dom.shortcutsBtn?.addEventListener('click', (e) => openShortcutsModal(e.currentTarget));
+dom.inlineShortcutsBtn?.addEventListener('click', (e) => openShortcutsModal(e.currentTarget));
+dom.closeShortcutsBtn?.addEventListener('click', closeShortcutsModal);
+dom.shortcutsModal?.addEventListener('click', (e) => {
+  if (e.target === dom.shortcutsModal) closeShortcutsModal();
+});
+
+if (window.innerWidth < MOBILE_BREAKPOINT) {
+  toggleModelsPanel(false);
+  toggleStudioPanel(false);
+}
+
+// ---------------------------------------------------------------------------
+// Event Listeners
+// ---------------------------------------------------------------------------
+dom.searchInput?.addEventListener('input', (e) => {
+  state.searchQuery = e.target.value;
+  const hasText = Boolean(state.searchQuery.trim());
+  dom.clearSearchBtn?.classList.toggle('hidden', !hasText);
+  dom.clearSearchBtn?.classList.toggle('flex', hasText);
+  renderModelsList();
+  renderMaterialsList();
+});
+
+dom.clearSearchBtn?.addEventListener('click', clearSearch);
+
+dom.searchForm?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const cmd = (dom.searchInput?.value || '').trim().toLowerCase();
+  if (['fit', 'front', 'right', 'top', 'iso'].includes(cmd)) {
+    fitCameraToModel(getActiveModel(), cmd, true);
+    clearSearch();
+  } else if (cmd === 'wire' || cmd === 'wireframe') {
+    setWireframe(!state.wireframe);
+    clearSearch();
   }
 });
 
+dom.uploadBtn?.addEventListener('click', () => {
+  dom.fileInput.value = '';
+  dom.fileInput.click();
+});
+dom.panelUploadBtn?.addEventListener('click', () => {
+  dom.fileInput.value = '';
+  dom.fileInput.click();
+});
+dom.fileInput?.addEventListener('change', (e) => handleFiles(e.target.files));
+dom.textureInput?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (file && state.pendingTextureMaterial) {
+    applyTextureFileToMaterial(file, state.pendingTextureMaterial);
+  }
+  state.pendingTextureMaterial = null;
+});
+
+dom.undoBtn?.addEventListener('click', undo);
+dom.redoBtn?.addEventListener('click', redo);
+dom.headerFitBtn?.addEventListener('click', () => fitCameraToModel(getActiveModel(), 'iso', true));
+dom.headerExportBtn?.addEventListener('click', exportActiveGLB);
+dom.sidebarExportBtn?.addEventListener('click', exportActiveGLB);
+dom.sidebarKeyframeBtn?.addEventListener('click', recordKeyframe);
+dom.sidebarResetPoseBtn?.addEventListener('click', resetSelectedPose);
+
+// Contextual posing toolbar buttons
+document.querySelectorAll('.pose-mode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setGizmoMode(btn.dataset.gizmoMode));
+});
+dom.poseSpaceBtn?.addEventListener('click', toggleGizmoSpace);
+dom.poseKeyframeBtn?.addEventListener('click', recordKeyframe);
+dom.poseResetBtn?.addEventListener('click', resetSelectedPose);
+dom.poseDoneBtn?.addEventListener('click', deselectObject);
+
+document.querySelectorAll('.camera-preset-btn').forEach((btn) => {
+  btn.addEventListener('click', () => fitCameraToModel(getActiveModel(), btn.dataset.view, true));
+});
+
+document.querySelectorAll('.bg-preset-btn').forEach((btn) => {
+  btn.addEventListener('click', () => applyTheme(btn.dataset.bg));
+});
+
+dom.autoRotateToggle?.addEventListener('click', () => setAutoRotate(!state.autoRotate));
+dom.tabAutoRotateBtn?.addEventListener('click', () => setAutoRotate(!state.autoRotate));
+dom.rotateSpeedSlider?.addEventListener('input', (e) => setRotateSpeed(e.target.value));
+dom.rotateSpeedSlider?.addEventListener('dblclick', () => setRotateSpeed(DEFAULT_ROTATE_SPEED));
+
+dom.wireframeToggle?.addEventListener('click', () => setWireframe(!state.wireframe));
+dom.tabWireframeBtn?.addEventListener('click', () => setWireframe(!state.wireframe));
+
+dom.vertexColorsToggle?.addEventListener('click', () => setVertexColors(!state.vertexColors));
+dom.tabVertexColorsBtn?.addEventListener('click', () => setVertexColors(!state.vertexColors));
+
+dom.gridToggle?.addEventListener('click', () => setGridVisible(!state.showGrid));
+dom.tabGridBtn?.addEventListener('click', () => setGridVisible(!state.showGrid));
+
+dom.exposureSlider?.addEventListener('input', (e) => setExposure(e.target.value));
+dom.exposureSlider?.addEventListener('dblclick', () => setExposure(DEFAULT_EXPOSURE));
+dom.resetExposureBtn?.addEventListener('click', () => setExposure(DEFAULT_EXPOSURE));
+
+dom.animPlayBtn?.addEventListener('click', togglePlayPause);
+dom.animClipSelect?.addEventListener('change', (e) => {
+  const model = getActiveModel();
+  if (!model) return;
+  playClipAtIndex(model, Number(e.target.value));
+});
+dom.animScrubber?.addEventListener('input', (e) => {
+  const model = getActiveModel();
+  if (!model || !model.activeAction) return;
+  const clip = model.animations[model.activeClipIndex];
+  const t = Number(e.target.value);
+  state.isScrubbing = true;
+  model.activeAction.time = t;
+  model.mixer.update(0);
+  updateTimecodeDisplay(t, clip?.duration || 0);
+});
+dom.animScrubber?.addEventListener('change', () => {
+  state.isScrubbing = false;
+});
+document.querySelectorAll('.anim-speed-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setPlaybackSpeed(btn.dataset.speed));
+});
+
+// Drag & Drop Overlay
 let dragDepth = 0;
 window.addEventListener('dragenter', (e) => {
   e.preventDefault();
-  dragDepth++;
-  if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
-    dropOverlay.classList.remove('hidden');
-    dropOverlay.classList.add('flex');
-  }
+  dragDepth += 1;
+  dom.dropOverlay?.classList.remove('hidden');
+  dom.dropOverlay?.classList.add('flex');
 });
-
-window.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  if (e.dataTransfer) {
-    e.dataTransfer.dropEffect = 'copy';
-  }
-});
-
+window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('dragleave', (e) => {
   e.preventDefault();
   dragDepth = Math.max(0, dragDepth - 1);
   if (dragDepth === 0) {
-    dropOverlay.classList.add('hidden');
-    dropOverlay.classList.remove('flex');
+    dom.dropOverlay?.classList.add('hidden');
+    dom.dropOverlay?.classList.remove('flex');
   }
 });
-
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
-  dropOverlay.classList.add('hidden');
-  dropOverlay.classList.remove('flex');
-
-  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-    handleUploadedFiles(e.dataTransfer.files);
+  dom.dropOverlay?.classList.add('hidden');
+  dom.dropOverlay?.classList.remove('flex');
+  if (e.dataTransfer?.files?.length) {
+    handleFiles(e.dataTransfer.files);
   }
 });
 
-function setCameraPreset(preset, smooth = true) {
-  const activeModel = state.models.find((m) => m.id === state.activeModelId);
-  const centerY = activeModel ? (activeModel.normalizedHeight * 0.48) : 1.0;
-  const target = new THREE.Vector3(0, centerY, 0);
-  const dist = 3.9;
-
-  let endPos = new THREE.Vector3();
-  switch (preset) {
-    case 'front':
-      endPos.set(0, centerY, dist);
-      break;
-    case 'right':
-      endPos.set(dist, centerY, 0);
-      break;
-    case 'top':
-      endPos.set(0, centerY + dist * 1.15, 0.001);
-      break;
-    case 'iso':
-    case 'fit':
-    default:
-      endPos.set(dist * 0.72, centerY + dist * 0.52, dist * 0.78);
-      break;
-  }
-
-  if (!smooth) {
-    camera.position.copy(endPos);
-    controls.target.copy(target);
-    controls.update();
-    return;
-  }
-
-  state.cameraTransition = {
-    startPos: camera.position.clone(),
-    endPos,
-    startTarget: controls.target.clone(),
-    endTarget: target,
-    progress: 0,
-    duration: 0.45,
-  };
-}
-
-document.querySelectorAll('.camera-preset-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    setCameraPreset(btn.dataset.view, true);
-  });
-});
-
-function toggleAutoRotate() {
-  state.autoRotate = !state.autoRotate;
-  controls.autoRotate = state.autoRotate;
-  syncDisplayControls();
-}
-
-function toggleWireframe() {
-  state.wireframe = !state.wireframe;
-  syncDisplayControls();
-  const activeModel = state.models.find((m) => m.id === state.activeModelId);
-  if (activeModel) applyMaterialSettingsToModel(activeModel.group);
-}
-
-function toggleVertexColors() {
-  state.useVertexColors = !state.useVertexColors;
-  syncDisplayControls();
-  const activeModel = state.models.find((m) => m.id === state.activeModelId);
-  if (activeModel) {
-    applyMaterialSettingsToModel(activeModel.group);
-    renderMaterialsList(activeModel);
-  }
-}
-
-function toggleGrid() {
-  state.showGrid = !state.showGrid;
-  syncDisplayControls();
-  gridHelper.visible = state.showGrid;
-  shadowPlane.visible = state.showGrid;
-}
-
-document.getElementById('auto-rotate-toggle').addEventListener('click', toggleAutoRotate);
-document.getElementById('tab-autorotate-btn').addEventListener('click', toggleAutoRotate);
-
-document.getElementById('wireframe-toggle').addEventListener('click', toggleWireframe);
-document.getElementById('tab-wireframe-btn').addEventListener('click', toggleWireframe);
-
-document.getElementById('vertex-colors-toggle').addEventListener('click', toggleVertexColors);
-document.getElementById('tab-vertex-colors-btn').addEventListener('click', toggleVertexColors);
-
-document.getElementById('grid-toggle').addEventListener('click', toggleGrid);
-document.getElementById('tab-grid-btn').addEventListener('click', toggleGrid);
-
-const rotateSpeedSlider = document.getElementById('rotate-speed-slider');
-const rotateSpeedVal = document.getElementById('rotate-speed-val');
-rotateSpeedSlider.addEventListener('input', (e) => {
-  const val = parseFloat(e.target.value);
-  state.autoRotateSpeed = val;
-  controls.autoRotateSpeed = val;
-  rotateSpeedVal.textContent = `${val.toFixed(1)}x`;
-});
-
-function applyStudioTheme(key) {
-  const preset = BG_PRESETS[key];
-  if (!preset) return;
-
-  state.bgPreset = key;
-  document.documentElement.dataset.theme = key;
-  scene.background = new THREE.Color(preset.color);
-  hemiLight.groundColor.setHex(preset.groundBounce);
-  document.getElementById('bg-label').textContent = preset.label;
-
-  scene.remove(gridHelper);
-  gridHelper.geometry.dispose();
-  gridHelper.material.dispose();
-  gridHelper = new THREE.GridHelper(10, 20, preset.gridCenter, preset.gridLine);
-  gridHelper.material.opacity = key === 'light-gray' ? 0.8 : 0.65;
-  gridHelper.material.transparent = true;
-  gridHelper.visible = state.showGrid;
-  scene.add(gridHelper);
-
-  shadowPlane.material.opacity = preset.shadowOpacity;
-
-  document.querySelectorAll('.bg-preset-btn').forEach((b) => {
-    b.classList.toggle('is-active', b.dataset.bg === key);
-  });
-}
-
-document.querySelectorAll('.bg-preset-btn').forEach((btn) => {
-  btn.addEventListener('click', () => applyStudioTheme(btn.dataset.bg));
-});
-
-const exposureSlider = document.getElementById('exposure-slider');
-const exposureVal = document.getElementById('exposure-val');
-exposureSlider.addEventListener('input', (e) => {
-  const val = parseFloat(e.target.value);
-  state.exposure = val;
-  renderer.toneMappingExposure = val;
-  exposureVal.textContent = `${val.toFixed(2)} EV`;
-});
-
-function setModelsPanelOpen(open) {
-  modelsPanel.classList.toggle('hidden', !open);
-  if (restoreModelsBtn) {
-    restoreModelsBtn.classList.toggle('hidden', open);
-  }
-  requestAnimationFrame(handleResize);
-}
-
-function setStudioPanelOpen(open) {
-  studioPanel.classList.toggle('hidden', !open);
-  requestAnimationFrame(handleResize);
-}
-
-document.getElementById('toggle-models-btn').addEventListener('click', () => {
-  const willOpen = modelsPanel.classList.contains('hidden');
-  if (willOpen && window.innerWidth < 768) setStudioPanelOpen(false);
-  setModelsPanelOpen(willOpen);
-});
-document.getElementById('close-models-btn').addEventListener('click', () => setModelsPanelOpen(false));
-restoreModelsBtn.addEventListener('click', () => setModelsPanelOpen(true));
-
-document.getElementById('toggle-studio-btn').addEventListener('click', () => {
-  const willOpen = studioPanel.classList.contains('hidden');
-  if (willOpen && window.innerWidth < 768) setModelsPanelOpen(false);
-  setStudioPanelOpen(willOpen);
-});
-document.getElementById('header-stats-pill').addEventListener('click', () => {
-  setStudioPanelOpen(studioPanel.classList.contains('hidden'));
-});
-document.getElementById('close-studio-btn').addEventListener('click', () => setStudioPanelOpen(false));
-
-if (window.innerWidth < 768) {
-  setModelsPanelOpen(false);
-  setStudioPanelOpen(false);
-}
-
+// Keyboard shortcuts with predictable Escape hierarchy
 window.addEventListener('keydown', (e) => {
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  const tag = document.activeElement?.tagName;
+  const key = e.key.toLowerCase();
+  const ctrlOrMeta = e.ctrlKey || e.metaKey;
 
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
-    e.preventDefault();
-    exportAnimatedGLB();
+  if (key === 'escape') {
+    if (closeShortcutsModal()) return;
+    if (closeMobileDrawers()) return;
+    if (state.searchQuery.trim()) {
+      clearSearch();
+      return;
+    }
+    if (state.selectedObject) {
+      deselectObject();
+      return;
+    }
     return;
   }
 
-  if (e.altKey && e.key.toLowerCase() === 'r' && state.selectedTarget) {
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+  if (ctrlOrMeta && key === 'z') {
+    e.preventDefault();
+    if (e.shiftKey) redo();
+    else undo();
+    return;
+  }
+
+  if (ctrlOrMeta && key === 'y') {
+    e.preventDefault();
+    redo();
+    return;
+  }
+
+  if (ctrlOrMeta && key === 'e') {
+    e.preventDefault();
+    exportActiveGLB();
+    return;
+  }
+
+  if (e.altKey && key === 'r') {
     e.preventDefault();
     resetSelectedPose();
     return;
   }
 
-  if (e.key === 'Escape' && state.selectedTarget) {
-    selectObjectForPosing(null);
-  } else if ((e.key === 'w' || e.key === 'W') && state.selectedTarget) {
-    state.gizmoMode = 'translate';
-    transformControls.setMode('translate');
-    showToast('Gizmo Mode: Move (Translate)', 'info');
-  } else if ((e.key === 'e' || e.key === 'E') && state.selectedTarget) {
-    state.gizmoMode = 'rotate';
-    transformControls.setMode('rotate');
-    showToast('Gizmo Mode: Rotate', 'info');
-  } else if ((e.key === 's' || e.key === 'S') && state.selectedTarget) {
-    state.gizmoMode = 'scale';
-    transformControls.setMode('scale');
-    showToast('Gizmo Mode: Scale', 'info');
-  } else if ((e.key === 'x' || e.key === 'X') && state.selectedTarget) {
-    state.gizmoSpace = state.gizmoSpace === 'local' ? 'world' : 'local';
-    transformControls.setSpace(state.gizmoSpace);
-    showToast(`Gizmo Space: ${state.gizmoSpace.toUpperCase()}`, 'info');
-  } else if (e.key === 'k' || e.key === 'K') {
-    recordManualKeyframe();
-  } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedTarget) {
+  if (e.key === '?') {
     e.preventDefault();
-    deleteManualKeyframe();
-  } else if (e.key === 'r' || e.key === 'R') {
-    setCameraPreset('fit', true);
-  } else if (e.key === '1') {
-    setCameraPreset('front', true);
-  } else if (e.key === '2') {
-    setCameraPreset('right', true);
-  } else if (e.key === '3') {
-    setCameraPreset('top', true);
-  } else if (e.key === '4') {
-    setCameraPreset('iso', true);
-  } else if (e.code === 'Space' && state.activeAction) {
+    if (dom.shortcutsModal?.classList.contains('hidden')) {
+      openShortcutsModal(document.activeElement);
+    } else {
+      closeShortcutsModal();
+    }
+    return;
+  }
+
+  if (key === 'r' && !ctrlOrMeta && !e.altKey) {
+    fitCameraToModel(getActiveModel(), 'iso', true);
+  } else if (key === '1') {
+    fitCameraToModel(getActiveModel(), 'front', true);
+  } else if (key === '2') {
+    fitCameraToModel(getActiveModel(), 'right', true);
+  } else if (key === '3') {
+    fitCameraToModel(getActiveModel(), 'top', true);
+  } else if (key === '4') {
+    fitCameraToModel(getActiveModel(), 'iso', true);
+  } else if (e.code === 'Space') {
     e.preventDefault();
-    animPlayBtn.click();
+    togglePlayPause();
+  } else if (key === 'w' && state.selectedObject) {
+    setGizmoMode('translate');
+  } else if (key === 'e' && state.selectedObject) {
+    setGizmoMode('rotate');
+  } else if (key === 's' && state.selectedObject) {
+    setGizmoMode('scale');
+  } else if (key === 'x' && state.selectedObject) {
+    toggleGizmoSpace();
+  } else if (key === 'k') {
+    recordKeyframe();
+  } else if (key === 'delete' || key === 'backspace') {
+    if (state.selectedObject) deleteKeyframeAtCurrentTime();
   }
 });
 
-function setLoading(isLoading, message = 'Loading...') {
-  if (isLoading) {
-    loadingText.textContent = message;
-    loadingPill.classList.remove('hidden');
-    loadingPill.classList.add('flex');
-  } else {
-    loadingPill.classList.add('hidden');
-    loadingPill.classList.remove('flex');
-  }
-}
-
-function showToast(message, type = 'info') {
-  const styles = {
-    success: 'border-[var(--ui-accent)] bg-[var(--ui-bg)] text-[var(--ui-text)]',
-    error:   'border-red-500/70 bg-[var(--ui-bg)] text-[var(--ui-text)]',
-    info:    'border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-text)]',
-  };
-  const dotColors = {
-    success: 'bg-[var(--ui-accent)]',
-    error:   'bg-red-500',
-    info:    'bg-[var(--ui-muted)]',
-  };
-
-  const toast = document.createElement('div');
-  toast.className = `pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-xl transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
-  toast.innerHTML = `
-    <span class="mt-1 h-2 w-2 shrink-0 rounded-full ${dotColors[type] || dotColors.info}"></span>
-    <span class="leading-relaxed">${escapeHtml(message)}</span>
-  `;
-
-  toastContainer.appendChild(toast);
-  requestAnimationFrame(() => {
-    toast.classList.remove('translate-y-2', 'opacity-0');
-  });
-
-  setTimeout(() => {
-    toast.classList.add('translate-y-2', 'opacity-0');
-    setTimeout(() => toast.remove(), 300);
-  }, 4200);
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function handleResize() {
-  const width = container.clientWidth;
-  const height = container.clientHeight;
-  if (width === 0 || height === 0) return;
+// ---------------------------------------------------------------------------
+// Resize & Render Loop
+// ---------------------------------------------------------------------------
+function resizeViewport() {
+  if (!dom.viewportContainer || !renderer) return;
+  const width = Math.max(1, dom.viewportContainer.clientWidth);
+  const height = Math.max(1, dom.viewportContainer.clientHeight);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  renderer.setSize(width, height);
-  transformControls.setSize(width < 768 ? 1.05 : 0.8);
+  renderer.setSize(width, height, false);
+  syncDrawerBackdrop();
 }
 
-const resizeObserver = new ResizeObserver(handleResize);
-resizeObserver.observe(container);
-window.addEventListener('resize', handleResize);
-
-const clock = new THREE.Clock();
+const resizeObserver = new ResizeObserver(resizeViewport);
+if (dom.viewportContainer) resizeObserver.observe(dom.viewportContainer);
+window.addEventListener('resize', resizeViewport);
 
 function animate() {
   requestAnimationFrame(animate);
-  const delta = clock.getDelta();
+  if (state.contextLost || !renderer) return;
 
-  if (state.mixer && state.activeAction) {
-    if (!state.isScrubbing && state.isPlaying && !state.isDraggingGizmo) {
-      state.mixer.update(delta);
-    }
-    const clip = state.activeAction.getClip();
+  const delta = Math.min(clock.getDelta(), 0.05);
+
+  if (cameraTween) {
+    cameraTween.elapsed += delta;
+    const t = Math.min(1, cameraTween.elapsed / cameraTween.duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    camera.position.lerpVectors(cameraTween.startPos, cameraTween.endPos, eased);
+    orbitControls.target.lerpVectors(cameraTween.startTarget, cameraTween.endTarget, eased);
+    if (t >= 1) cameraTween = null;
+  }
+
+  const active = getActiveModel();
+  if (active && active.activeAction && !state.isScrubbing && !transformControls.dragging) {
+    active.mixer.update(delta);
+    const clip = active.animations[active.activeClipIndex];
     if (clip && clip.duration > 0) {
-      const wrappedTime = state.activeAction.time % clip.duration;
-      if (!state.isScrubbing) {
-        animScrubber.value = (wrappedTime / clip.duration).toFixed(4);
-      }
-      updateTimecodeUI(wrappedTime, clip.duration);
+      const t = ((active.activeAction.time % clip.duration) + clip.duration) % clip.duration;
+      if (dom.animScrubber) dom.animScrubber.value = String(t);
+      updateTimecodeDisplay(t, clip.duration);
     }
   }
 
-  if (state.cameraTransition) {
-    const t = state.cameraTransition;
-    t.progress = Math.min(1, t.progress + delta / t.duration);
-    const ease = 1 - Math.pow(1 - t.progress, 3);
-
-    camera.position.lerpVectors(t.startPos, t.endPos, ease);
-    controls.target.lerpVectors(t.startTarget, t.endTarget, ease);
-
-    if (t.progress >= 1) {
-      state.cameraTransition = null;
-    }
-  }
-
-  controls.update();
+  orbitControls.update();
   renderer.render(scene, camera);
 }
 
-window.addEventListener('load', () => {
-  applyStudioTheme(state.bgPreset);
-
-  const showcase = createShowcaseModel();
-  const { wrapper, normalizedHeight, hasShaderMasks, hasAnyTexture, materials, stats } = normalizeAndInspectModel(showcase.group);
-
-  const defaultModel = {
-    id: 'default-showcase',
-    name: 'Studio Showcase Core',
-    sizeLabel: 'Procedural',
-    group: wrapper,
-    normalizedHeight,
-    hasShaderMasks,
-    hasAnyTexture,
-    materials,
-    animations: showcase.animations,
-    stats,
-    isDefault: true,
-    blobUrls: [],
-  };
-
-  state.models.push(defaultModel);
-  activateModel(defaultModel.id);
-  setCameraPreset('fit', false);
-  animate();
-});
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+applyTheme('light-gray');
+setAutoRotate(state.autoRotate);
+syncPlayIcons();
+updateUndoRedoButtons();
+resizeViewport();
+buildShowcaseModel();
+animate();
